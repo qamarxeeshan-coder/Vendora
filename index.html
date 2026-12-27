@@ -88,6 +88,7 @@
     .trend { color: #548360; font-weight: 650; }
     .trend.down { color: #bd7956; }
     .middle-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(235px, .9fr); gap: 16px; margin-bottom: 18px; }
+    #performance { scroll-margin-top: 20px; }
     .panel { border: 1px solid var(--line); border-radius: 11px; background: white; box-shadow: 0 3px 12px #263b2d04; }
     .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 17px 19px 0; }
     .panel-heading h2 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -.15px; }
@@ -148,6 +149,8 @@
     .status.review { background: #fbf1e6; color: #b2783c; }
     .status.pending { background: #eff0f1; color: #78817b; }
     .status.inactive { background: #f1f2f1; color: #78817b; }
+    .status.draft, .status.completed, .status.terminated { background: #f1f2f1; color: #68746b; }
+    .status.expired { background: #fbecea; color: #a55248; }
     .risk { display: inline-flex; align-items: center; gap: 5px; }
     .risk-dot { width: 6px; height: 6px; border-radius: 50%; background: #6b9a73; }
     .risk.medium .risk-dot { background: #d6a259; }
@@ -211,7 +214,15 @@
     .direct-purchase-help { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
     .invoice-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border-bottom: 1px solid var(--line); }
     .invoice-toolbar .search-input { width: min(320px, 45vw); }
+    .contract-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border-bottom: 1px solid var(--line); }
+    .contract-toolbar .search-input { width: min(320px, 45vw); }
     .invoice-table { min-width: 1050px; }
+    .risk-compliance-table { min-width: 800px; }
+    .contract-table { min-width: 1120px; }
+    .contract-table td[colspan="8"] .empty-state { text-align: left; }
+    .contract-table td:last-child, .contract-table th:last-child { text-align: right; }
+    .contract-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .risk-compliance-note { margin: 0 0 16px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-size: 10px; line-height: 1.5; }
     .invoice-table td:last-child, .invoice-table th:last-child { text-align: right; }
     .invoice-table th:last-child, .invoice-table td:last-child { position: sticky; right: 0; z-index: 1; min-width: 150px; background: #fff; box-shadow: -8px 0 12px -12px #17251c88; }
     .invoice-table th:last-child { z-index: 2; background: #fafbfa; }
@@ -333,6 +344,8 @@
       .direct-purchase-toolbar .search-input { width: 100%; }
       .invoice-toolbar { align-items: stretch; flex-direction: column; }
       .invoice-toolbar .search-input { width: 100%; }
+      .contract-toolbar { align-items: stretch; flex-direction: column; }
+      .contract-toolbar .search-input { width: 100%; }
       .reports-toolbar { align-items: stretch; flex-direction: column; }
       .reports-actions { justify-content: flex-start; }
       .petty-cash-toolbar { align-items: stretch; flex-direction: column; }
@@ -400,9 +413,9 @@
       <nav class="nav">
         <a class="active" href="#overview" data-page="overview" aria-current="page"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg><span>Overview</span></a>
         <a href="#supplier-management" data-page="suppliers"><svg viewBox="0 0 24 24" fill="none"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 11a4 4 0 0 0 0-8M17 14.5a4 4 0 0 1 4 4V20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Supplier Management</span><span class="count" id="sidebar-supplier-count">0</span></a>
-        <a href="#performance"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 7h3v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Performance</span></a>
-        <a href="#risk"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 3.5 19h17L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v4m0 3h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Risk &amp; compliance</span><span class="count" id="sidebar-risk-count">0</span></a>
-        <a href="#contracts"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3.5v4h4M9 12h6m-6 3.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Contracts</span></a>
+        <a href="#performance" data-page="performance"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 7h3v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Performance</span></a>
+        <a href="#risk" data-page="risk"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 3.5 19h17L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v4m0 3h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Risk &amp; compliance</span><span class="count" id="sidebar-risk-count">0</span></a>
+        <a href="#contracts" data-page="contracts"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3.5v4h4M9 12h6m-6 3.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Contracts</span></a>
         <a href="#orders" data-page="orders"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h16v13H4zM8 7.5V5a4 4 0 0 1 8 0v2.5M8 12v.5m8-.5v.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Purchase orders</span></a>
         <a href="#direct-purchases" data-page="direct-purchases"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v13H4zM8 9h8m-8 4h5m-2-11v3m4-3v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Direct purchases</span></a>
         <a href="#invoices" data-page="invoices"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3.5v4h4M9 12h6m-6 3.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Invoices</span></a>
@@ -535,6 +548,49 @@
             </table>
           </div>
           <div class="table-footer"><span id="management-result-count"></span><span>Choose a row to use the supplier actions above.</span></div>
+        </section>
+      </section>
+
+      <section class="content management-content" id="risk-compliance-page" hidden>
+        <div class="page-heading">
+          <div><p class="eyebrow">Supplier oversight</p><h1>Risk &amp; compliance</h1><p class="subheading">Review supplier risk ratings and workflow status.</p></div>
+          <button class="secondary-button" id="manage-risk-suppliers" type="button">Manage suppliers</button>
+        </div>
+        <p class="risk-compliance-note">This overview uses each supplier’s existing risk rating and status. It does not track certificates or compliance documents.</p>
+        <section class="metric-grid" aria-label="Supplier risk summary">
+          <article class="metric"><div class="metric-top"><span>High risk</span></div><div class="metric-value" id="risk-high-count">0</div><div class="metric-foot">Suppliers rated high</div></article>
+          <article class="metric"><div class="metric-top"><span>Medium risk</span></div><div class="metric-value" id="risk-medium-count">0</div><div class="metric-foot">Suppliers rated medium</div></article>
+          <article class="metric"><div class="metric-top"><span>Needs review</span></div><div class="metric-value" id="risk-review-count">0</div><div class="metric-foot">Pending or in review</div></article>
+        </section>
+        <section class="panel table-panel" aria-label="Supplier risk and status register">
+          <div class="table-heading"><div class="table-title"><h2>Supplier risk and status</h2><p>Highest-risk suppliers are listed first.</p></div></div>
+          <div class="table-scroll">
+            <table class="risk-compliance-table">
+              <thead><tr><th>Supplier</th><th>Category</th><th>Risk level</th><th>Status</th><th>Last updated</th></tr></thead>
+              <tbody id="risk-compliance-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section class="content management-content" id="contracts-page" hidden>
+        <div class="page-heading">
+          <div><p class="eyebrow">Supplier agreements</p><h1>Contracts</h1><p class="subheading">Keep contract references, dates, values, and status in one shared register.</p></div>
+          <button class="primary-button" id="create-contract" type="button">＋ Add contract</button>
+        </div>
+        <p class="risk-compliance-note">Active contracts past their end date are shown as expired. This register does not store contract files or send renewal reminders.</p>
+        <section class="panel management-panel" aria-label="Supplier contract register">
+          <div class="contract-toolbar">
+            <label class="search-wrap"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><input class="search-input" id="contract-search" type="search" placeholder="Search contracts..." aria-label="Search contracts"></label>
+            <select class="filter-select" id="contract-status-filter" aria-label="Filter contracts by status"><option value="all">All statuses</option><option>Draft</option><option>Active</option><option>Expired</option><option>Completed</option><option>Terminated</option></select>
+          </div>
+          <div class="table-scroll">
+            <table class="contract-table">
+              <thead><tr><th>Supplier</th><th>Contract reference</th><th>Start date</th><th>End date</th><th>Status</th><th>Value</th><th>Notes</th><th>Actions</th></tr></thead>
+              <tbody id="contract-rows"></tbody>
+            </table>
+          </div>
+          <div class="table-footer"><span id="contract-result-count">Showing 0 contracts</span><span>Admins and managers can add, edit, and delete records; viewers can review them.</span></div>
         </section>
       </section>
 
@@ -880,6 +936,25 @@
       <div class="form-actions"><button class="secondary-button" type="button" id="cancel-invoice">Close</button><button class="primary-button" type="submit" id="save-invoice">Save invoice</button></div>
     </form>
   </dialog>
+  <dialog id="contract-dialog" aria-labelledby="contract-dialog-title">
+    <form id="contract-form">
+      <div class="dialog-head"><h2 id="contract-dialog-title">Add contract</h2><button class="close-button" type="button" id="close-contract" aria-label="Close dialog">×</button></div>
+      <div class="form-body">
+        <p class="invoice-help">Record the contract’s key details. File attachments and renewal reminders are not included in this register.</p>
+        <div class="po-form-grid">
+          <div class="form-field"><label for="contract-supplier">Supplier *</label><select class="form-input" id="contract-supplier" name="supplierId" required></select></div>
+          <div class="form-field"><label for="contract-reference">Contract reference *</label><input class="form-input" id="contract-reference" name="contractReference" maxlength="100" required></div>
+          <div class="form-field"><label for="contract-start-date">Start date *</label><input class="form-input" id="contract-start-date" name="startDate" type="date" required></div>
+          <div class="form-field"><label for="contract-end-date">End date</label><input class="form-input" id="contract-end-date" name="endDate" type="date"></div>
+          <div class="form-field"><label for="contract-value">Contract value</label><input class="form-input" id="contract-value" name="contractValue" type="number" min="0" max="999999999999.99" step="0.01" inputmode="decimal" placeholder="Optional"></div>
+          <div class="form-field"><label for="contract-currency">Currency *</label><select class="form-input" id="contract-currency" name="currency" required><option>AED</option><option>QAR</option><option>USD</option><option>EUR</option><option>GBP</option><option>SAR</option><option>INR</option></select></div>
+          <div class="form-field"><label for="contract-status">Status *</label><select class="form-input" id="contract-status" name="status" required><option>Draft</option><option>Active</option><option>Completed</option><option>Terminated</option></select></div>
+        </div>
+        <div class="form-field"><label for="contract-notes">Notes</label><textarea class="form-input form-textarea" id="contract-notes" name="notes" maxlength="1000" placeholder="Optional internal notes"></textarea></div>
+      </div>
+      <div class="form-actions"><button class="secondary-button" type="button" id="cancel-contract">Cancel</button><button class="primary-button" type="submit" id="save-contract">Save contract</button></div>
+    </form>
+  </dialog>
   <dialog id="restore-workspace-dialog" aria-labelledby="restore-workspace-title">
     <form id="restore-workspace-form">
       <div class="dialog-head"><h2 id="restore-workspace-title">Restore cloud workspace</h2><button class="close-button" type="button" id="close-restore-workspace" aria-label="Close dialog">×</button></div>
@@ -944,6 +1019,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261227-user-greeting"></script>
+  <script src="app.js?v=20261227-mvp-pages"></script>
 </body>
 </html>

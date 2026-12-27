@@ -5,7 +5,7 @@ The app can run as a local demo, or connect to Supabase so signed-in users see t
 ## Create the shared database
 
 1. Create a project at [Supabase](https://supabase.com/).
-2. In the project, open **SQL Editor**, paste in `supabase-schema.sql`, and run it. If you already set up the database earlier, run the updated SQL again; it safely adds company settings, spend, direct purchase, purchase order, invoice, and petty-cash tables, backup restore, permissions, and realtime updates.
+2. In the project, open **SQL Editor**, paste in `supabase-schema.sql`, and run it. If you already set up the database earlier, run the updated SQL again; it safely adds company settings, spend, direct purchase, contract, purchase order, invoice, and petty-cash tables, backup restore, permissions, and realtime updates.
 3. In **Authentication → Settings**, turn off public sign-ups so only accounts you create can access the app.
 4. In **Authentication → Users**, create the first user. Copy that user's ID.
 5. In **SQL Editor**, give that user the administrator role. Replace the example ID:
@@ -30,9 +30,9 @@ The app can run as a local demo, or connect to Supabase so signed-in users see t
 
 Assign roles in `public.user_roles`:
 
-- `admin`: manage suppliers and user roles, company settings, record spend and direct purchases, approve purchase orders, record/update invoices, and restore cloud backups.
-- `manager`: manage suppliers, company settings, and spend; record direct purchases; create purchase orders, submit them for approval, update delivery statuses, and record/update invoices.
-- `viewer`: view company settings, suppliers, spend, direct purchases, purchase orders, and invoices only.
+- `admin`: manage suppliers and user roles, company settings, record spend, direct purchases, and contracts, approve purchase orders, record/update invoices, and restore cloud backups.
+- `manager`: manage suppliers, company settings, spend, direct purchases, and contracts; create purchase orders, submit them for approval, update delivery statuses, and record/update invoices.
+- `viewer`: view company settings, suppliers, spend, direct purchases, contracts, purchase orders, and invoices only.
 
 Create each person's account under **Authentication → Users**, then assign their user ID and role:
 
@@ -59,7 +59,7 @@ Open **Settings** in the sidebar to set the company name, contact email, phone, 
 
 Until the Supabase URL and public key are entered, the app stays in local-demo mode and saves data only in the current browser. The local supplier list now starts empty; old built-in demo supplier rows are removed on reload, while suppliers you added are kept. Existing local suppliers are not automatically uploaded to the new database.
 
-To update an existing live deployment with monthly spend, purchases, purchase orders, invoices, or petty cash, first run the updated `supabase-schema.sql` in Supabase, then upload the updated app files to the same hosting project.
+To update an existing live deployment with monthly spend, purchases, contracts, purchase orders, invoices, or petty cash, first run the updated `supabase-schema.sql` in Supabase, then upload the updated app files to the same hosting project.
 
 ## Import suppliers from Excel
 
@@ -73,7 +73,7 @@ The Overview month selector shows recorded spend for the selected month. **Spend
 
 On the Overview page, choose **Download Excel** beside the spend period to download an Excel workbook for the selected 6 or 12 months. It contains a month-and-currency summary and detail rows for monthly totals, direct purchase line items, and active petty-cash expenses, including their payment methods. Invoices and purchase orders are not included in this spend report. Different currencies remain separate.
 
-Choose **Download Backup** on the Overview or Settings page to download a JSON backup of company settings, supplier records, monthly spend, direct purchases, purchase orders, invoices, petty-cash transactions, and cash reconciliations. In cloud mode it fetches all monthly spend history, not only the months shown on the dashboard. This is a manual download, not an automatic or scheduled backup; store the file securely because it includes company and supplier contact details, the company logo, and internal notes. Local-demo backups include only data saved in the current browser.
+Choose **Download Backup** on the Overview or Settings page to download a JSON backup of company settings, supplier records, monthly spend, direct purchases, contracts, purchase orders, invoices, petty-cash transactions, and cash reconciliations. In cloud mode it fetches all monthly spend history, not only the months shown on the dashboard. This is a manual download, not an automatic or scheduled backup; store the file securely because it includes company and supplier contact details, contract details, the company logo, and internal notes. Local-demo backups include only data saved in the current browser.
 
 To restore a cloud workspace, first run the latest `supabase-schema.sql` in your Supabase project and sign in as an **admin**. Open **Settings → Restore Backup**, select a Sourcewise cloud backup (format version 2, up to 25 MB), review the record counts, confirm that you downloaded a fresh backup of the current workspace, and type `RESTORE`. Restore replaces the shared business records and company settings; it does not change user accounts or roles. The database performs the replacement atomically, so a failed restore does not leave a partially replaced workspace. Local-demo backups and older or incomplete backup formats cannot be restored. Keep the current backup somewhere separate; this action cannot be undone in the app.
 
@@ -85,6 +85,8 @@ Direct purchases appear in the spend overview, category breakdown, and supplier 
 
 The supplier total, active count, and attention count are calculated from saved supplier records. “Needs attention” counts suppliers marked **Pending** or **In review**.
 
+Choose **Performance** to jump to the Overview’s spend chart, category breakdown, and supplier spend summary. **Risk & compliance** summarizes each supplier’s existing risk rating and workflow status; it does not track compliance certificates or documents. Update risk ratings and statuses in Supplier Management.
+
 ## Purchase orders
 
 Open **Purchase orders** in the sidebar and choose **Create Purchase Order**. Select a supplier, set the order and expected delivery dates, and add line items with a description, quantity, and unit price. Line totals and the order total are calculated automatically in the selected currency.
@@ -92,6 +94,10 @@ Open **Purchase orders** in the sidebar and choose **Create Purchase Order**. Se
 New orders start as **Draft**. A manager can submit a draft for approval; an admin approves it. After approval, a manager or admin can mark it **Ordered**, **Partially received**, or **Received**. Orders can also be cancelled. Submitted and approved order details are locked; a pending order can be returned to Draft for changes. Viewers have read-only access.
 
 Purchase orders are shared through Supabase when the app is configured for cloud mode. In local-demo mode, they are saved only in the current browser.
+
+## Contracts
+
+Open **Contracts** to keep a shared register of supplier contract references, start and end dates, optional value and currency, status, and internal notes. An **Active** contract whose end date has passed is displayed as **Expired**. Admins and managers can add, edit, and delete contract records; viewers can review them. This MVP does not store contract files or send renewal reminders. In local-demo mode, records stay in the current browser; in shared mode, run the updated `supabase-schema.sql` before using the register.
 
 ## Record and review supplier invoices
 

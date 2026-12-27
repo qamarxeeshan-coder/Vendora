@@ -2,6 +2,8 @@ const supplierStorageKey = "sourcewise-suppliers";
 const rows = document.getElementById("supplier-rows");
 const managementRows = document.getElementById("management-rows");
 const purchaseOrderRows = document.getElementById("purchase-order-rows");
+const contractRows = document.getElementById("contract-rows");
+const riskComplianceRows = document.getElementById("risk-compliance-rows");
 const directPurchaseRows = document.getElementById("direct-purchase-rows");
 const invoiceRows = document.getElementById("invoice-rows");
 const searchInput = document.getElementById("supplier-search");
@@ -9,6 +11,8 @@ const statusFilter = document.getElementById("status-filter");
 const managementSearch = document.getElementById("management-search");
 const purchaseOrderSearch = document.getElementById("purchase-order-search");
 const purchaseOrderStatusFilter = document.getElementById("purchase-order-status-filter");
+const contractSearch = document.getElementById("contract-search");
+const contractStatusFilter = document.getElementById("contract-status-filter");
 const directPurchaseSearch = document.getElementById("direct-purchase-search");
 const invoiceSearch = document.getElementById("invoice-search");
 const invoiceStatusFilter = document.getElementById("invoice-status-filter");
@@ -20,6 +24,7 @@ const dialog = document.getElementById("supplier-dialog");
 const profileDialog = document.getElementById("profile-dialog");
 const spendDialog = document.getElementById("spend-dialog");
 const purchaseOrderDialog = document.getElementById("purchase-order-dialog");
+const contractDialog = document.getElementById("contract-dialog");
 const directPurchaseDialog = document.getElementById("direct-purchase-dialog");
 const invoiceDialog = document.getElementById("invoice-dialog");
 const toast = document.getElementById("toast");
@@ -27,10 +32,12 @@ const loginGate = document.getElementById("login-gate");
 const appShell = document.querySelector(".app");
 const monthlySpendStorageKey = "sourcewise-monthly-spend";
 const purchaseOrderStorageKey = "sourcewise-purchase-orders";
+const contractStorageKey = "sourcewise-contracts";
 const directPurchaseStorageKey = "sourcewise-direct-purchases";
 const invoiceStorageKey = "sourcewise-invoices";
 const pettyCashStorageKey = "sourcewise-petty-cash-transactions";
 const pettyCashReconciliationStorageKey = "sourcewise-petty-cash-reconciliations";
+const contractStatuses = ["Draft", "Active", "Completed", "Terminated"];
 const companySettingsStorageKey = "sourcewise-company-settings";
 const defaultCompanySettings = {
   companyName: "Acme Industries",
@@ -44,6 +51,7 @@ const defaultCompanySettings = {
 let suppliers = [];
 let monthlySpendEntries = [];
 let purchaseOrders = [];
+let contracts = [];
 let directPurchases = [];
 let invoices = [];
 let pettyCashTransactions = [];
@@ -53,6 +61,7 @@ let companyLogoDraftDataUrl;
 let pendingWorkspaceBackup = null;
 let selectedSupplierId = null;
 let editingSupplierId = null;
+let editingContractId = null;
 let editingPurchaseOrderId = null;
 let editingDirectPurchaseId = null;
 let editingInvoiceId = null;
@@ -63,6 +72,7 @@ let currentRole = "manager";
 let supabaseClient = null;
 let realtimeChannel = null;
 let pettyCashDataReady = true;
+let contractsDataReady = true;
 
 function makeLocalId() {
   return "local-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -248,6 +258,43 @@ function normalizeInvoice(value) {
     totalAmount,
     status,
     reference,
+    notes,
+    createdAt: String(value.createdAt || value.created_at || ""),
+    updatedAt: String(value.updatedAt || value.updated_at || "")
+  };
+}
+
+function normalizeContract(value) {
+  if (!value || typeof value !== "object") throw new Error("A contract has an invalid format.");
+  const supplierId = String(value.supplierId || value.supplier_id || "");
+  const contractReference = String(value.contractReference || value.contract_reference || "").trim();
+  const startDate = String(value.startDate || value.start_date || "");
+  const endDate = String(value.endDate || value.end_date || "");
+  const valueInput = value.contractValue !== undefined ? value.contractValue : value.contract_value;
+  const contractValue = valueInput === undefined || valueInput === null || valueInput === ""
+    ? null
+    : Number(valueInput);
+  const currency = String(value.currency || "AED").toUpperCase();
+  const status = String(value.status || "Draft");
+  const notes = String(value.notes || "").trim();
+  if (!supplierId || !contractReference || contractReference.length > 100
+    || !isValidDateOnly(startDate)
+    || (endDate && (!isValidDateOnly(endDate) || endDate < startDate))
+    || (contractValue !== null && (!Number.isFinite(contractValue)
+      || contractValue < 0 || contractValue > 999999999999.99))
+    || !/^[A-Z]{3}$/.test(currency) || !contractStatuses.includes(status)
+    || notes.length > 1000) {
+    throw new Error("A contract contains invalid details.");
+  }
+  return {
+    id: String(value.id || makeLocalId()),
+    supplierId,
+    contractReference,
+    startDate,
+    endDate,
+    contractValue,
+    currency,
+    status,
     notes,
     createdAt: String(value.createdAt || value.created_at || ""),
     updatedAt: String(value.updatedAt || value.updated_at || "")
@@ -1561,6 +1608,129 @@ function loadLocalPurchaseOrders() {
   }
 }
 
+function loadLocalContracts() {
+  try {
+    const saved = localStorage.getItem(contractStorageKey);
+    if (saved === null) return [];
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) throw new Error("Saved contract data has an invalid format.");
+    return parsed.map(normalizeContract);
+  } catch (error) {
+    console.error("Could not load saved contracts.", error);
+    showToast("Saved contracts could not be loaded. Check this browser's saved data.");
+    return [];
+  }
+}
+
+function mapDatabaseContract(row) {
+  return normalizeContract({
+    id: row.id,
+    supplier_id: row.supplier_id,
+    contract_reference: row.contract_reference,
+    start_date: row.start_date,
+    end_date: row.end_date,
+    contract_value: row.contract_value,
+    currency: row.currency,
+    status: row.status,
+    notes: row.notes,
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  });
+}
+
+async function loadCloudContracts() {
+  const { data, error } = await supabaseClient
+    .from("supplier_contracts")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapDatabaseContract);
+}
+
+async function refreshCloudContracts() {
+  try {
+    contracts = await loadCloudContracts();
+    contractsDataReady = true;
+  } catch (error) {
+    console.error("Could not load contracts from the shared database.", error);
+    contracts = [];
+    contractsDataReady = false;
+    showToast("Could not load contracts. Run the updated Supabase SQL setup and refresh.");
+  }
+  renderContracts();
+}
+
+async function persistContract(contract) {
+  const normalized = normalizeContract(contract);
+  if (dataMode === "local") {
+    const existing = contracts.find((item) => item.id === normalized.id);
+    const saved = normalizeContract({
+      ...normalized,
+      createdAt: existing ? existing.createdAt : new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+    const updated = existing
+      ? contracts.map((item) => item.id === saved.id ? saved : item)
+      : [saved].concat(contracts);
+    try {
+      localStorage.setItem(contractStorageKey, JSON.stringify(updated));
+    } catch (error) {
+      console.error("Could not save contracts.", error);
+      throw error;
+    }
+    contracts = updated;
+    return saved;
+  }
+
+  const existing = contracts.find((item) => item.id === normalized.id);
+  const record = {
+    supplier_id: normalized.supplierId,
+    contract_reference: normalized.contractReference,
+    start_date: normalized.startDate,
+    end_date: normalized.endDate || null,
+    contract_value: normalized.contractValue,
+    currency: normalized.currency,
+    status: normalized.status,
+    notes: normalized.notes
+  };
+  if (existing) record.id = existing.id;
+  const { data, error } = await supabaseClient
+    .from("supplier_contracts")
+    .upsert(record)
+    .select("*")
+    .single();
+  if (error) throw error;
+  const saved = mapDatabaseContract(data);
+  contracts = existing
+    ? contracts.map((item) => item.id === saved.id ? saved : item)
+    : [saved].concat(contracts);
+  contractsDataReady = true;
+  return saved;
+}
+
+async function deleteContract(contract) {
+  if (!canManageSuppliers()) throw new Error("Only workspace managers can delete contracts.");
+  if (!window.confirm("Delete this contract record? This cannot be undone.")) return false;
+
+  const updated = contracts.filter((item) => item.id !== contract.id);
+  if (dataMode === "local") {
+    try {
+      localStorage.setItem(contractStorageKey, JSON.stringify(updated));
+    } catch (error) {
+      console.error("Could not delete the local contract.", error);
+      throw error;
+    }
+  } else {
+    const { error } = await supabaseClient
+      .from("supplier_contracts")
+      .delete()
+      .eq("id", contract.id);
+    if (error) throw error;
+  }
+  contracts = updated;
+  return true;
+}
+
 function mapDatabasePurchaseOrder(row, items) {
   return normalizePurchaseOrder({
     id: row.id,
@@ -2159,6 +2329,176 @@ function renderPurchaseOrders() {
   document.getElementById("purchase-order-result-count").textContent =
     "Showing " + matches.length + " of " + purchaseOrders.length + " purchase orders";
   document.getElementById("create-purchase-order").disabled = !canManageSuppliers() || suppliers.length === 0;
+}
+
+function contractEffectiveStatus(contract) {
+  return contract.status === "Active" && contract.endDate
+    && contract.endDate < localDateValue(new Date())
+    ? "Expired"
+    : contract.status;
+}
+
+function renderRiskCompliance() {
+  if (!riskComplianceRows) return;
+  const highRisk = suppliers.filter((supplier) => supplier.risk === "High").length;
+  const mediumRisk = suppliers.filter((supplier) => supplier.risk === "Medium").length;
+  const attention = suppliers.filter((supplier) =>
+    supplier.status === "Pending" || supplier.status === "In review"
+  ).length;
+  document.getElementById("risk-high-count").textContent = String(highRisk);
+  document.getElementById("risk-medium-count").textContent = String(mediumRisk);
+  document.getElementById("risk-review-count").textContent = String(attention);
+
+  const riskOrder = { High: 0, Medium: 1, Low: 2 };
+  const sortedSuppliers = suppliers.slice().sort((left, right) =>
+    riskOrder[left.risk] - riskOrder[right.risk] || left.name.localeCompare(right.name)
+  );
+  riskComplianceRows.replaceChildren();
+  if (sortedSuppliers.length === 0) {
+    const row = document.createElement("tr");
+    row.innerHTML = '<td colspan="5"><div class="empty-state">Add suppliers to review their risk and status.</div></td>';
+    riskComplianceRows.appendChild(row);
+    return;
+  }
+  sortedSuppliers.forEach((supplier) => {
+    const row = document.createElement("tr");
+    const nameCell = document.createElement("td");
+    nameCell.textContent = supplier.name;
+    const categoryCell = document.createElement("td");
+    categoryCell.textContent = supplierCategoryName(supplier);
+    const riskCell = document.createElement("td");
+    const riskBadge = document.createElement("span");
+    riskBadge.className = "risk " + supplier.risk.toLowerCase();
+    riskBadge.innerHTML = '<span class="risk-dot"></span><span></span>';
+    riskBadge.querySelector("span:last-child").textContent = supplier.risk;
+    riskCell.appendChild(riskBadge);
+    const statusCell = document.createElement("td");
+    const statusBadge = document.createElement("span");
+    statusBadge.className = "status " + (supplier.status === "In review" ? "review" : supplier.status.toLowerCase());
+    statusBadge.textContent = supplier.status;
+    statusCell.appendChild(statusBadge);
+    const updatedCell = document.createElement("td");
+    updatedCell.textContent = supplier.updated;
+    [nameCell, categoryCell, riskCell, statusCell, updatedCell].forEach((cell) => row.appendChild(cell));
+    riskComplianceRows.appendChild(row);
+  });
+}
+
+function renderContracts() {
+  if (!contractRows) return;
+  const query = contractSearch.value.trim().toLowerCase();
+  const selectedStatus = contractStatusFilter.value;
+  const matches = contracts.filter((contract) => {
+    const supplier = suppliers.find((item) => item.id === contract.supplierId);
+    const status = contractEffectiveStatus(contract);
+    const values = [
+      contract.contractReference,
+      supplier ? supplier.name : "",
+      contract.status,
+      status,
+      contract.notes
+    ];
+    return (selectedStatus === "all" || status === selectedStatus)
+      && values.some((value) => value.toLowerCase().includes(query));
+  });
+  contractRows.replaceChildren();
+  if (!contractsDataReady) {
+    const row = document.createElement("tr");
+    row.innerHTML = '<td colspan="8"><div class="empty-state">Contracts are unavailable. Run the updated Supabase SQL setup, then refresh.</div></td>';
+    contractRows.appendChild(row);
+  } else if (matches.length === 0) {
+    const row = document.createElement("tr");
+    row.innerHTML = '<td colspan="8"><div class="empty-state"></div></td>';
+    row.querySelector(".empty-state").textContent = contracts.length
+      ? "No contracts match your search or status filter."
+      : suppliers.length ? "No contracts yet. Add one to get started." : "Add a supplier before creating a contract.";
+    contractRows.appendChild(row);
+  } else {
+    matches.forEach((contract) => {
+      const supplier = suppliers.find((item) => item.id === contract.supplierId);
+      const row = document.createElement("tr");
+      [
+        supplier ? supplier.name : "Supplier not found",
+        contract.contractReference,
+        purchaseOrderDateLabel(contract.startDate),
+        purchaseOrderDateLabel(contract.endDate),
+        contract.contractValue === null ? "Not specified" : formatOrderMoney(contract.contractValue, contract.currency),
+        contract.notes || "—"
+      ].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      const statusCell = document.createElement("td");
+      const status = contractEffectiveStatus(contract);
+      const statusBadge = document.createElement("span");
+      statusBadge.className = "status " + status.toLowerCase();
+      statusBadge.textContent = status;
+      statusCell.appendChild(statusBadge);
+      row.insertBefore(statusCell, row.children[4]);
+
+      const actionCell = document.createElement("td");
+      const actions = document.createElement("div");
+      actions.className = "contract-actions";
+      const openButton = document.createElement("button");
+      openButton.className = "secondary-button";
+      openButton.type = "button";
+      openButton.dataset.contractAction = canManageSuppliers() ? "edit" : "view";
+      openButton.dataset.contractId = contract.id;
+      openButton.textContent = canManageSuppliers() ? "Edit" : "View";
+      actions.appendChild(openButton);
+      if (canManageSuppliers()) {
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "secondary-button danger-button";
+        deleteButton.type = "button";
+        deleteButton.dataset.contractAction = "delete";
+        deleteButton.dataset.contractId = contract.id;
+        deleteButton.textContent = "Delete";
+        actions.appendChild(deleteButton);
+      }
+      actionCell.appendChild(actions);
+      row.appendChild(actionCell);
+      contractRows.appendChild(row);
+    });
+  }
+  document.getElementById("contract-result-count").textContent =
+    "Showing " + matches.length + " of " + contracts.length + " contracts";
+  document.getElementById("create-contract").disabled =
+    !contractsDataReady || !canManageSuppliers() || suppliers.length === 0;
+}
+
+function openContractDialog(mode, contract) {
+  if (mode !== "view" && !canManageSuppliers()) {
+    showToast("Your account can view contracts but cannot edit them.");
+    return;
+  }
+  const form = document.getElementById("contract-form");
+  form.reset();
+  editingContractId = mode === "edit" && contract ? contract.id : null;
+  const supplierSelect = form.elements.supplierId;
+  supplierSelect.replaceChildren(new Option("Select a supplier", ""));
+  suppliers.forEach((supplier) => {
+    supplierSelect.add(new Option(supplier.name, supplier.id));
+  });
+  form.elements.supplierId.value = contract ? contract.supplierId : "";
+  const selectedSupplier = suppliers.find((supplier) => supplier.id === form.elements.supplierId.value);
+  form.elements.contractReference.value = contract ? contract.contractReference : "";
+  form.elements.startDate.value = contract ? contract.startDate : localDateValue(new Date());
+  form.elements.endDate.value = contract ? contract.endDate : "";
+  form.elements.contractValue.value = contract && contract.contractValue !== null ? contract.contractValue : "";
+  form.elements.currency.value = contract ? contract.currency : selectedSupplier ? selectedSupplier.currency : "AED";
+  form.elements.status.value = contract ? contract.status : "Draft";
+  form.elements.notes.value = contract ? contract.notes : "";
+
+  const canEdit = canManageSuppliers() && mode !== "view";
+  form.querySelectorAll(".form-input").forEach((input) => {
+    input.disabled = !canEdit;
+  });
+  document.getElementById("contract-dialog-title").textContent =
+    mode === "add" ? "Add contract" : mode === "edit" ? "Edit contract" : "Contract details";
+  document.getElementById("save-contract").hidden = !canEdit;
+  document.getElementById("cancel-contract").textContent = canEdit ? "Cancel" : "Close";
+  contractDialog.showModal();
 }
 
 function pettyCashOpeningBalance() {
@@ -3057,12 +3397,30 @@ function renderAll() {
   renderDashboard();
   renderManagement();
   renderPurchaseOrders();
+  renderRiskCompliance();
+  renderContracts();
   renderDirectPurchases();
   renderInvoices();
   renderPettyCash();
   renderReports();
   document.getElementById("download-workspace-backup").disabled = !canManageSuppliers();
   document.getElementById("download-settings-backup").disabled = !canManageSuppliers();
+}
+
+function pageFromLocationHash() {
+  const pageByHash = {
+    "#supplier-management": "suppliers",
+    "#performance": "performance",
+    "#risk": "risk",
+    "#contracts": "contracts",
+    "#orders": "orders",
+    "#direct-purchases": "direct-purchases",
+    "#invoices": "invoices",
+    "#petty-cash": "petty-cash",
+    "#reports": "reports",
+    "#settings": "settings"
+  };
+  return pageByHash[window.location.hash] || "overview";
 }
 
 function openSupplierDialog(mode, supplier) {
@@ -3733,6 +4091,7 @@ async function loadAllCloudRows(tableName) {
 async function loadCloudWorkspaceBackup() {
   const [
     supplierRows,
+    contractRecords,
     monthlySpendRows,
     purchaseRows,
     purchaseItemRows,
@@ -3744,6 +4103,7 @@ async function loadCloudWorkspaceBackup() {
     savedCompanySettings
   ] = await Promise.all([
     loadAllCloudRows("suppliers"),
+    loadAllCloudRows("supplier_contracts"),
     loadAllCloudRows("supplier_monthly_spend"),
     loadAllCloudRows("direct_purchases"),
     loadAllCloudRows("direct_purchase_items"),
@@ -3770,6 +4130,7 @@ async function loadCloudWorkspaceBackup() {
   orderItemsByOrder.forEach((items) => items.sort((left, right) => left.line_number - right.line_number));
   return {
     suppliers: supplierRows.map(mapDatabaseSupplier),
+    contracts: contractRecords.map(mapDatabaseContract),
     monthlySpend: monthlySpendRows.map(mapDatabaseMonthlySpend),
     directPurchases: purchaseRows.map((purchase) =>
       mapDatabaseDirectPurchase(purchase, directItemsByPurchase.get(purchase.id) || [])
@@ -3794,6 +4155,7 @@ async function downloadWorkspaceBackup() {
       ? await loadCloudWorkspaceBackup()
       : {
         suppliers,
+        contracts,
         monthlySpend: monthlySpendEntries,
         directPurchases,
         purchaseOrders,
@@ -3844,17 +4206,22 @@ function validateCloudWorkspaceBackup(backup) {
     throw new Error("Choose a supported cloud backup file (Sourcewise format version 2).");
   }
   const data = backup.data;
+  const contractRecords = data.contracts === undefined ? [] : data.contracts;
   if (collections.some((key) => !Array.isArray(data[key]))) {
     throw new Error("This backup is incomplete. It must contain every workspace data section.");
+  }
+  if (!Array.isArray(contractRecords)) {
+    throw new Error("This backup has an invalid contracts section.");
   }
   if (!data.companySettings || typeof data.companySettings !== "object" || Array.isArray(data.companySettings)) {
     throw new Error("This backup is missing valid company settings.");
   }
   const rowLimit = 25000;
-  if (collections.some((key) => data[key].length > rowLimit)) {
+  if (collections.some((key) => data[key].length > rowLimit) || contractRecords.length > rowLimit) {
     throw new Error("This backup contains more records than the restore limit allows.");
   }
   data.monthlySpend.forEach(normalizeMonthlySpend);
+  contractRecords.forEach(normalizeContract);
   data.directPurchases.forEach(normalizeDirectPurchase);
   data.purchaseOrders.forEach(normalizePurchaseOrder);
   data.invoices.forEach(normalizeInvoice);
@@ -3873,6 +4240,7 @@ function validateCloudWorkspaceBackup(backup) {
   const supplierIds = ids(data.suppliers, "supplier");
   const purchaseIds = ids(data.directPurchases, "direct purchase");
   const orderIds = ids(data.purchaseOrders, "purchase order");
+  const contractIds = ids(contractRecords, "contract");
   ids(data.invoices, "invoice");
   ids(data.pettyCashTransactions, "petty cash transaction");
   ids(data.pettyCashReconciliations, "cash reconciliation");
@@ -3882,6 +4250,16 @@ function validateCloudWorkspaceBackup(backup) {
     }
   };
   data.monthlySpend.forEach((entry) => requireSupplier(entry && entry.supplierId, "monthly spend entry"));
+  const contractReferences = new Set();
+  contractRecords.forEach((contract) => {
+    const normalized = normalizeContract(contract);
+    requireSupplier(normalized.supplierId, "contract");
+    const referenceKey = normalized.supplierId + "\u0000" + normalized.contractReference.toLowerCase();
+    if (contractReferences.has(referenceKey)) {
+      throw new Error("This backup contains duplicate contract references for a supplier.");
+    }
+    contractReferences.add(referenceKey);
+  });
   data.directPurchases.forEach((purchase) => {
     requireSupplier(purchase && purchase.supplierId, "direct purchase");
     if (!Array.isArray(purchase.items) || purchase.items.length < 1 || purchase.items.length > 100) {
@@ -3914,6 +4292,7 @@ function validateCloudWorkspaceBackup(backup) {
   normalizeCompanySettings(data.companySettings);
   return {
     suppliers: data.suppliers.length,
+    contracts: contractIds.size,
     monthlySpend: data.monthlySpend.length,
     directPurchases: data.directPurchases.length,
     purchaseOrders: data.purchaseOrders.length,
@@ -3940,6 +4319,7 @@ async function restoreCloudWorkspaceBackup(backup) {
   try {
     const restoredData = await loadCloudWorkspaceBackup();
     suppliers = restoredData.suppliers;
+    contracts = restoredData.contracts;
     monthlySpendEntries = restoredData.monthlySpend;
     directPurchases = restoredData.directPurchases;
     purchaseOrders = restoredData.purchaseOrders;
@@ -3982,7 +4362,8 @@ restoreWorkspaceFile.addEventListener("change", async () => {
     pendingWorkspaceBackup = parsedBackup;
     document.getElementById("restore-workspace-summary").textContent =
       file.name + " — " + counts.suppliers + " suppliers, " + counts.monthlySpend + " monthly spend entries, "
-      + counts.directPurchases + " direct purchases, " + counts.purchaseOrders + " purchase orders, "
+      + counts.contracts + " contracts, " + counts.directPurchases + " direct purchases, "
+      + counts.purchaseOrders + " purchase orders, "
       + counts.invoices + " invoices, " + counts.pettyCashTransactions + " petty cash transactions, and "
       + counts.pettyCashReconciliations + " reconciliations.";
     document.getElementById("restore-workspace-backup-confirm").checked = false;
@@ -4036,6 +4417,9 @@ restoreWorkspaceForm.addEventListener("submit", async (event) => {
 
 function setPage(page) {
   const isSuppliers = page === "suppliers";
+  const isPerformance = page === "performance";
+  const isRiskCompliance = page === "risk";
+  const isContracts = page === "contracts";
   const isPurchaseOrders = page === "orders";
   const isDirectPurchases = page === "direct-purchases";
   const isInvoices = page === "invoices";
@@ -4043,8 +4427,11 @@ function setPage(page) {
   const isReports = page === "reports";
   const isSettings = page === "settings";
   document.getElementById("dashboard-page").hidden =
-    isSuppliers || isPurchaseOrders || isDirectPurchases || isInvoices || isPettyCash || isReports || isSettings;
+    isSuppliers || isRiskCompliance || isContracts || isPurchaseOrders
+      || isDirectPurchases || isInvoices || isPettyCash || isReports || isSettings;
   document.getElementById("supplier-management").hidden = !isSuppliers;
+  document.getElementById("risk-compliance-page").hidden = !isRiskCompliance;
+  document.getElementById("contracts-page").hidden = !isContracts;
   document.getElementById("purchase-order-management").hidden = !isPurchaseOrders;
   document.getElementById("direct-purchase-management").hidden = !isDirectPurchases;
   document.getElementById("invoice-management").hidden = !isInvoices;
@@ -4053,7 +4440,10 @@ function setPage(page) {
   document.getElementById("company-settings-page").hidden = !isSettings;
   document.querySelector("#page-breadcrumb strong").textContent = isSuppliers
     ? "Supplier Management"
-    : isPurchaseOrders ? "Purchase Orders"
+    : isPerformance ? "Performance"
+      : isRiskCompliance ? "Risk & Compliance"
+        : isContracts ? "Contracts"
+          : isPurchaseOrders ? "Purchase Orders"
       : isDirectPurchases ? "Direct Purchases"
         : isInvoices ? "Invoice Management"
           : isPettyCash ? "Petty Cash" : isReports ? "Reports" : isSettings ? "Settings" : "Overview";
@@ -4064,6 +4454,9 @@ function setPage(page) {
     else link.removeAttribute("aria-current");
   });
   if (isSuppliers) renderManagement();
+  if (isRiskCompliance) renderRiskCompliance();
+  if (isContracts) renderContracts();
+  if (isPerformance) document.getElementById("performance").scrollIntoView({ block: "start" });
   if (isPurchaseOrders) renderPurchaseOrders();
   if (isDirectPurchases) renderDirectPurchases();
   if (isInvoices) renderInvoices();
@@ -4119,18 +4512,7 @@ function displayCloudApp(user, role) {
   profileRole.textContent = role.charAt(0).toUpperCase() + role.slice(1);
   appShell.hidden = false;
   loginGate.hidden = true;
-  setPage(window.location.hash === "#supplier-management"
-    ? "suppliers"
-    : window.location.hash === "#orders"
-      ? "orders"
-      : window.location.hash === "#direct-purchases"
-        ? "direct-purchases"
-        : window.location.hash === "#invoices"
-          ? "invoices"
-          : window.location.hash === "#petty-cash"
-            ? "petty-cash"
-            : window.location.hash === "#reports" ? "reports"
-              : window.location.hash === "#settings" ? "settings" : "overview");
+  setPage(pageFromLocationHash());
   renderAll();
 }
 
@@ -4181,6 +4563,7 @@ async function connectSignedInUser(session) {
   await refreshCloudCompanySettings();
   await loadCloudSuppliers();
   await refreshCloudPurchaseOrders();
+  await refreshCloudContracts();
   await refreshCloudInvoices();
   await refreshCloudPettyCash();
   displayCloudApp(session.user, currentRole);
@@ -4196,6 +4579,7 @@ async function connectSignedInUser(session) {
       .on("postgres_changes", { event: "*", schema: "public", table: "petty_cash_transactions" }, refreshCloudPettyCash)
       .on("postgres_changes", { event: "*", schema: "public", table: "petty_cash_reconciliations" }, refreshCloudPettyCash)
       .on("postgres_changes", { event: "*", schema: "public", table: "company_settings" }, refreshCloudCompanySettings)
+      .on("postgres_changes", { event: "*", schema: "public", table: "supplier_contracts" }, refreshCloudContracts)
       .subscribe();
   }
 }
@@ -4247,6 +4631,8 @@ document.getElementById("spend-period").addEventListener("change", renderDashboa
 managementSearch.addEventListener("input", renderManagement);
 purchaseOrderSearch.addEventListener("input", renderPurchaseOrders);
 purchaseOrderStatusFilter.addEventListener("change", renderPurchaseOrders);
+contractSearch.addEventListener("input", renderContracts);
+contractStatusFilter.addEventListener("change", renderContracts);
 directPurchaseSearch.addEventListener("input", renderDirectPurchases);
 invoiceSearch.addEventListener("input", renderInvoices);
 invoiceStatusFilter.addEventListener("change", renderInvoices);
@@ -4340,7 +4726,18 @@ document.getElementById("reconcile-petty-cash").addEventListener("click", () => 
 document.getElementById("petty-cash-payment-method").addEventListener("change", updatePettyCashExpenseCurrency);
 document.getElementById("petty-cash-reconciliation-date").addEventListener("change", updatePettyCashReconciliationPreview);
 document.getElementById("petty-cash-counted-amount").addEventListener("input", updatePettyCashReconciliationPreview);
+document.getElementById("contract-supplier").addEventListener("change", (event) => {
+  const supplier = suppliers.find((item) => item.id === event.currentTarget.value);
+  if (supplier && !document.getElementById("contract-currency").disabled) {
+    document.getElementById("contract-currency").value = supplier.currency;
+  }
+});
 document.getElementById("create-purchase-order").addEventListener("click", () => openPurchaseOrderDialog(null));
+document.getElementById("create-contract").addEventListener("click", () => openContractDialog("add"));
+document.getElementById("manage-risk-suppliers").addEventListener("click", () => {
+  setPage("suppliers");
+  window.history.replaceState(null, "", "#supplier-management");
+});
 document.getElementById("create-direct-purchase").addEventListener("click", () => openDirectPurchaseDialog(null));
 document.getElementById("create-invoice").addEventListener("click", () => openInvoiceDialog(null));
 document.getElementById("record-direct-purchase").addEventListener("click", () =>
@@ -4351,6 +4748,26 @@ purchaseOrderRows.addEventListener("click", (event) => {
   if (!button) return;
   const order = purchaseOrders.find((item) => item.id === button.dataset.orderId);
   if (order) openPurchaseOrderDialog(order);
+});
+contractRows.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-contract-action]");
+  if (!button) return;
+  const contract = contracts.find((item) => item.id === button.dataset.contractId);
+  if (!contract) return;
+  if (button.dataset.contractAction === "view" || button.dataset.contractAction === "edit") {
+    openContractDialog(button.dataset.contractAction, contract);
+    return;
+  }
+  if (button.dataset.contractAction !== "delete") return;
+  try {
+    const deleted = await deleteContract(contract);
+    if (!deleted) return;
+    renderAll();
+    showToast("Contract deleted.");
+  } catch (error) {
+    console.error("Could not delete contract.", error);
+    showToast("Could not delete the contract. Check your account permissions and try again.");
+  }
 });
 directPurchaseRows.addEventListener("click", async (event) => {
   const deleteButton = event.target.closest("button[data-delete-direct-purchase-id]");
@@ -4500,6 +4917,8 @@ document.getElementById("close-direct-purchase").addEventListener("click", () =>
 document.getElementById("cancel-direct-purchase").addEventListener("click", () => directPurchaseDialog.close());
 document.getElementById("close-invoice").addEventListener("click", () => invoiceDialog.close());
 document.getElementById("cancel-invoice").addEventListener("click", () => invoiceDialog.close());
+document.getElementById("close-contract").addEventListener("click", () => contractDialog.close());
+document.getElementById("cancel-contract").addEventListener("click", () => contractDialog.close());
 document.getElementById("close-petty-cash-transaction").addEventListener("click", () =>
   document.getElementById("petty-cash-transaction-dialog").close()
 );
@@ -4529,6 +4948,9 @@ directPurchaseDialog.addEventListener("click", (event) => {
 });
 invoiceDialog.addEventListener("click", (event) => {
   if (event.target === invoiceDialog) invoiceDialog.close();
+});
+contractDialog.addEventListener("click", (event) => {
+  if (event.target === contractDialog) contractDialog.close();
 });
 document.getElementById("petty-cash-transaction-dialog").addEventListener("click", (event) => {
   if (event.target === event.currentTarget) event.currentTarget.close();
@@ -4844,6 +5266,52 @@ pettyCashTransactionRows.addEventListener("click", async (event) => {
     showToast(error.message || "Could not void the transaction. Check your account permissions and try again.");
   }
 });
+document.getElementById("contract-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!canManageSuppliers()) {
+    showToast("Your account can view contracts but cannot change them.");
+    return;
+  }
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const contract = {
+    id: editingContractId || "",
+    supplierId: String(formData.get("supplierId")),
+    contractReference: String(formData.get("contractReference")).trim(),
+    startDate: String(formData.get("startDate")),
+    endDate: String(formData.get("endDate")),
+    contractValue: String(formData.get("contractValue")),
+    currency: String(formData.get("currency")),
+    status: String(formData.get("status")),
+    notes: String(formData.get("notes")).trim()
+  };
+  if (!suppliers.some((supplier) => supplier.id === contract.supplierId)) {
+    showToast("Choose a supplier for this contract.");
+    return;
+  }
+  const duplicate = contracts.some((item) =>
+    item.id !== editingContractId
+    && item.supplierId === contract.supplierId
+    && item.contractReference.toLowerCase() === contract.contractReference.toLowerCase()
+  );
+  if (duplicate) {
+    showToast("That supplier already has a contract with this reference.");
+    return;
+  }
+  try {
+    const saved = await persistContract(contract);
+    renderAll();
+    contractDialog.close();
+    showToast(saved.contractReference + " saved.");
+  } catch (error) {
+    console.error("Could not save contract.", error);
+    showToast(dataMode === "cloud"
+      ? error.code === "23505"
+        ? "That supplier already has a contract with this reference."
+        : "Could not save the contract. Run the updated Supabase SQL setup and check your account permissions."
+      : error.message || "Could not save the contract in this browser. Check available storage and try again.");
+  }
+});
 document.getElementById("purchase-order-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!canManageSuppliers()) {
@@ -5047,6 +5515,7 @@ if (cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey) {
   suppliers = loadLocalSuppliers();
   monthlySpendEntries = loadLocalMonthlySpend();
   purchaseOrders = loadLocalPurchaseOrders();
+  contracts = loadLocalContracts();
   directPurchases = loadLocalDirectPurchases();
   invoices = loadLocalInvoices();
   pettyCashTransactions = loadLocalPettyCashTransactions();
@@ -5054,17 +5523,6 @@ if (cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey) {
   companySettings = loadLocalCompanySettings();
   pettyCashDataReady = true;
   document.getElementById("data-mode-status").textContent = "Local demo · this browser only";
-  setPage(window.location.hash === "#supplier-management"
-    ? "suppliers"
-    : window.location.hash === "#orders"
-      ? "orders"
-      : window.location.hash === "#direct-purchases"
-        ? "direct-purchases"
-        : window.location.hash === "#invoices"
-          ? "invoices"
-          : window.location.hash === "#petty-cash"
-            ? "petty-cash"
-            : window.location.hash === "#reports" ? "reports"
-              : window.location.hash === "#settings" ? "settings" : "overview");
+  setPage(pageFromLocationHash());
   renderAll();
 }

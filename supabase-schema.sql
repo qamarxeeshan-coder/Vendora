@@ -59,6 +59,28 @@ create table if not exists public.supplier_monthly_spend (
 create index if not exists supplier_monthly_spend_month_idx
   on public.supplier_monthly_spend (spend_month);
 
+create table if not exists public.supplier_contracts (
+  id uuid primary key default gen_random_uuid(),
+  supplier_id uuid not null references public.suppliers (id) on delete cascade,
+  contract_reference text not null check (length(btrim(contract_reference)) between 1 and 100),
+  start_date date not null,
+  end_date date,
+  contract_value numeric(14, 2) check (contract_value is null or contract_value >= 0),
+  currency text not null default 'AED' check (currency ~ '^[A-Z]{3}$'),
+  status text not null default 'Draft'
+    check (status in ('Draft', 'Active', 'Completed', 'Terminated')),
+  notes text not null default '' check (length(notes) <= 1000),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (end_date is null or end_date >= start_date)
+);
+
+create unique index if not exists supplier_contracts_supplier_reference_uidx
+  on public.supplier_contracts (supplier_id, lower(btrim(contract_reference)));
+create index if not exists supplier_contracts_end_date_idx
+  on public.supplier_contracts (end_date);
+
 create table if not exists public.direct_purchases (
   id uuid primary key default gen_random_uuid(),
   supplier_id uuid not null references public.suppliers (id),
@@ -286,6 +308,7 @@ begin
     or jsonb_typeof(v_data->'invoices') is distinct from 'array'
     or jsonb_typeof(v_data->'pettyCashTransactions') is distinct from 'array'
     or jsonb_typeof(v_data->'pettyCashReconciliations') is distinct from 'array'
+    or (v_data ? 'contracts' and jsonb_typeof(v_data->'contracts') is distinct from 'array')
     or jsonb_typeof(v_data->'companySettings') is distinct from 'object' then
     raise exception 'The workspace backup is incomplete or has an invalid format.';
   end if;
@@ -295,12 +318,13 @@ begin
     or jsonb_array_length(v_data->'purchaseOrders') > 25000
     or jsonb_array_length(v_data->'invoices') > 25000
     or jsonb_array_length(v_data->'pettyCashTransactions') > 25000
-    or jsonb_array_length(v_data->'pettyCashReconciliations') > 25000 then
+    or jsonb_array_length(v_data->'pettyCashReconciliations') > 25000
+    or coalesce(jsonb_array_length(v_data->'contracts'), 0) > 25000 then
     raise exception 'The workspace backup contains more records than the restore limit allows.';
   end if;
 
   lock table public.company_settings, public.suppliers, public.supplier_monthly_spend,
-    public.direct_purchases, public.direct_purchase_items, public.purchase_orders,
+    public.supplier_contracts, public.direct_purchases, public.direct_purchase_items, public.purchase_orders,
     public.purchase_order_items, public.supplier_invoices, public.petty_cash_transactions,
     public.petty_cash_reconciliations in access exclusive mode;
 
@@ -310,6 +334,7 @@ begin
   delete from public.petty_cash_transactions;
   delete from public.petty_cash_reconciliations;
   delete from public.supplier_monthly_spend;
+  delete from public.supplier_contracts;
   delete from public.direct_purchases;
   delete from public.purchase_orders;
   delete from public.suppliers;
@@ -345,6 +370,20 @@ begin
     "streetAddress" text, city text, country text, "vatRegistrationNumber" text,
     "paymentTerms" text, currency text, "internalNotes" text, status text, spend numeric,
     risk text
+  );
+
+  insert into public.supplier_contracts (
+    id, supplier_id, contract_reference, start_date, end_date, contract_value,
+    currency, status, notes, created_at, updated_at
+  )
+  select x.id, x."supplierId", btrim(x."contractReference"), x."startDate"::date,
+    nullif(x."endDate", '')::date, x."contractValue", x.currency, x.status,
+    coalesce(x.notes, ''), coalesce(nullif(x."createdAt", '')::timestamptz, now()),
+    coalesce(nullif(x."updatedAt", '')::timestamptz, now())
+  from jsonb_to_recordset(coalesce(v_data->'contracts', '[]'::jsonb)) as x(
+    id uuid, "supplierId" uuid, "contractReference" text, "startDate" text,
+    "endDate" text, "contractValue" numeric, currency text, status text, notes text,
+    "createdAt" text, "updatedAt" text
   );
 
   insert into public.supplier_monthly_spend (supplier_id, spend_month, amount, currency)
@@ -1311,6 +1350,11 @@ create trigger supplier_monthly_spend_updated_at
 before update on public.supplier_monthly_spend
 for each row execute function public.set_supplier_updated_at();
 
+drop trigger if exists supplier_contracts_updated_at on public.supplier_contracts;
+create trigger supplier_contracts_updated_at
+before update on public.supplier_contracts
+for each row execute function public.set_supplier_updated_at();
+
 drop trigger if exists direct_purchases_updated_at on public.direct_purchases;
 create trigger direct_purchases_updated_at
 before update on public.direct_purchases
@@ -1330,6 +1374,7 @@ alter table public.user_roles enable row level security;
 alter table public.company_settings enable row level security;
 alter table public.suppliers enable row level security;
 alter table public.supplier_monthly_spend enable row level security;
+alter table public.supplier_contracts enable row level security;
 alter table public.direct_purchases enable row level security;
 alter table public.direct_purchase_items enable row level security;
 alter table public.purchase_orders enable row level security;
@@ -1344,6 +1389,7 @@ grant select on public.company_settings to authenticated;
 revoke insert, update, delete on public.company_settings from authenticated;
 grant select, insert, update on public.suppliers to authenticated;
 grant select, insert, update on public.supplier_monthly_spend to authenticated;
+grant select, insert, update, delete on public.supplier_contracts to authenticated;
 grant select on public.direct_purchases, public.direct_purchase_items to authenticated;
 revoke insert, update, delete on public.direct_purchases, public.direct_purchase_items from authenticated;
 grant select on public.purchase_orders, public.purchase_order_items to authenticated;
@@ -1411,6 +1457,49 @@ on public.suppliers for update
 to authenticated
 using (public.current_app_role() in ('admin', 'manager'))
 with check (public.current_app_role() in ('admin', 'manager'));
+
+drop policy if exists "Workspace members can read supplier contracts" on public.supplier_contracts;
+create policy "Workspace members can read supplier contracts"
+on public.supplier_contracts for select
+to authenticated
+using (
+  public.current_app_role() in ('admin', 'manager', 'viewer')
+  and exists (
+    select 1 from public.suppliers
+    where suppliers.id = supplier_contracts.supplier_id
+  )
+);
+
+drop policy if exists "Managers can add supplier contracts" on public.supplier_contracts;
+create policy "Managers can add supplier contracts"
+on public.supplier_contracts for insert
+to authenticated
+with check (
+  public.current_app_role() in ('admin', 'manager')
+  and exists (
+    select 1 from public.suppliers
+    where suppliers.id = supplier_contracts.supplier_id
+  )
+);
+
+drop policy if exists "Managers can update supplier contracts" on public.supplier_contracts;
+create policy "Managers can update supplier contracts"
+on public.supplier_contracts for update
+to authenticated
+using (public.current_app_role() in ('admin', 'manager'))
+with check (
+  public.current_app_role() in ('admin', 'manager')
+  and exists (
+    select 1 from public.suppliers
+    where suppliers.id = supplier_contracts.supplier_id
+  )
+);
+
+drop policy if exists "Managers can delete supplier contracts" on public.supplier_contracts;
+create policy "Managers can delete supplier contracts"
+on public.supplier_contracts for delete
+to authenticated
+using (public.current_app_role() in ('admin', 'manager'));
 
 drop policy if exists "Workspace members can read monthly supplier spend" on public.supplier_monthly_spend;
 create policy "Workspace members can read monthly supplier spend"
@@ -1535,6 +1624,14 @@ using (public.current_app_role() in ('admin', 'manager', 'viewer'));
 do $$
 begin
   alter publication supabase_realtime add table public.supplier_monthly_spend;
+exception
+  when duplicate_object then null;
+end;
+$$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.supplier_contracts;
 exception
   when duplicate_object then null;
 end;
