@@ -4078,14 +4078,44 @@ function showLogin(message) {
   document.getElementById("login-message").textContent = message || "";
 }
 
+function getUserDisplayName(user) {
+  const metadata = user.user_metadata || {};
+  const metadataName = [metadata.full_name, metadata.name, metadata.display_name]
+    .find((value) => typeof value === "string" && value.trim());
+  if (metadataName) return metadataName.trim();
+
+  const firstName = typeof metadata.first_name === "string" ? metadata.first_name.trim() : "";
+  const lastName = typeof metadata.last_name === "string" ? metadata.last_name.trim() : "";
+  if (firstName || lastName) return [firstName, lastName].filter(Boolean).join(" ");
+
+  const emailName = typeof user.email === "string" ? user.email.split("@")[0] : "";
+  const readableName = emailName.replace(/[._+-]+/g, " ").trim();
+  return readableName
+    ? readableName.replace(/\b\w/g, (letter) => letter.toUpperCase())
+    : "Workspace user";
+}
+
+function updateDashboardGreeting(displayName) {
+  const hour = new Date().getHours();
+  const greeting = hour >= 17 || hour < 5
+    ? "Good evening"
+    : hour < 12 ? "Good morning" : "Good afternoon";
+  const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
+  const initials = nameParts.slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
+  document.getElementById("greeting-time").textContent = greeting;
+  document.getElementById("greeting-name").textContent = nameParts[0] || "there";
+  document.getElementById("profile-avatar").textContent = initials || "WU";
+}
+
 function displayCloudApp(user, role) {
   currentRole = role;
   dataMode = "cloud";
   document.getElementById("data-mode-status").textContent = "Shared workspace · " + role;
   document.getElementById("sign-out").hidden = false;
-  const profileName = document.querySelector(".profile-copy strong");
-  const profileRole = document.querySelector(".profile-copy span");
-  profileName.textContent = user.email || "Workspace user";
+  const displayName = getUserDisplayName(user);
+  document.getElementById("profile-name").textContent = displayName;
+  updateDashboardGreeting(displayName);
+  const profileRole = document.getElementById("profile-role");
   profileRole.textContent = role.charAt(0).toUpperCase() + role.slice(1);
   appShell.hidden = false;
   loginGate.hidden = true;
@@ -4198,6 +4228,7 @@ async function startCloudMode(config) {
 document.getElementById("today-date").textContent = new Intl.DateTimeFormat("en", {
   weekday: "long", month: "long", day: "numeric", year: "numeric"
 }).format(new Date());
+updateDashboardGreeting("Workspace user");
 
 const spendPeriodInput = document.getElementById("spend-period");
 spendPeriodInput.value = monthKey(new Date());
