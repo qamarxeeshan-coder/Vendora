@@ -2304,6 +2304,7 @@ function renderPettyCash() {
   document.getElementById("petty-cash-ledger-description").textContent = opening
     ? "Cash fund currency: " + opening.currency + ". Card and bank-transfer expenses are tracked separately from physical cash."
     : "Opening balance, cash top-ups, and expenses are listed here.";
+  renderPettyCashReport();
 }
 
 function updatePettyCashExpenseCurrency() {
@@ -3206,6 +3207,88 @@ function reportDownloadDate() {
   return localDateValue(new Date());
 }
 
+function buildPettyCashReportData(period) {
+  const monthSet = new Set(monthRange(period));
+  const transactions = pettyCashTransactions.filter((transaction) =>
+    monthSet.has(transaction.transactionDate.slice(0, 7))
+  ).sort((left, right) =>
+    left.transactionDate.localeCompare(right.transactionDate)
+    || pettyCashTransactionTypeLabel(left.type).localeCompare(pettyCashTransactionTypeLabel(right.type))
+  );
+  const transactionRows = transactions.map((transaction) => [
+    transaction.transactionDate,
+    pettyCashTransactionTypeLabel(transaction.type),
+    transaction.type === "expense" ? transaction.payee : "",
+    transaction.type === "expense"
+      ? transaction.description
+      : transaction.type === "opening_balance" ? "Starting cash balance" : "Cash added to fund",
+    transaction.category,
+    transaction.paymentMethod,
+    transaction.currency,
+    transaction.amount,
+    transaction.status,
+    transaction.reference,
+    transaction.notes
+  ]);
+  const reconciliationRows = pettyCashReconciliations.filter((reconciliation) =>
+    monthSet.has(reconciliation.reconciliationDate.slice(0, 7))
+  ).sort((left, right) =>
+    left.reconciliationDate.localeCompare(right.reconciliationDate)
+  ).map((reconciliation) => [
+    reconciliation.reconciliationDate,
+    reconciliation.currency,
+    reconciliation.expectedCash,
+    reconciliation.countedCash,
+    reconciliation.variance,
+    pettyCashVarianceLabel(reconciliation.variance, reconciliation.currency),
+    reconciliation.notes
+  ]);
+  return { transactions, transactionRows, reconciliationRows };
+}
+
+function renderPettyCashReport() {
+  const period = Number(document.getElementById("petty-cash-report-period").value) === 12 ? 12 : 6;
+  const reportData = buildPettyCashReportData(period);
+  renderReportRows("petty-cash-report-rows", "petty-cash-report-count",
+    reportData.transactionRows.slice().reverse(), 11, "transactions", [
+      (value) => purchaseOrderDateLabel(value), null, null, null, null, null, null,
+      (value, row) => formatOrderMoney(Number(value), row[6]), null, null, null
+    ]);
+  renderReportRows("petty-cash-report-reconciliation-rows", "petty-cash-report-reconciliation-count",
+    reportData.reconciliationRows.slice().reverse(), 7, "reconciliations", [
+      (value) => purchaseOrderDateLabel(value), null,
+      (value, row) => formatOrderMoney(Number(value), row[1]),
+      (value, row) => formatOrderMoney(Number(value), row[1]),
+      (value, row) => formatOrderMoney(Number(value), row[1]), null, null
+    ]);
+  document.getElementById("download-petty-cash-report").disabled = !pettyCashDataReady;
+}
+
+function downloadPettyCashReport() {
+  if (!pettyCashDataReady) {
+    showToast("Petty Cash data is unavailable. Refresh after the shared database setup is checked.");
+    return;
+  }
+  if (!window.XLSX) {
+    showToast("The Excel report tool could not load. Check your internet connection and try again.");
+    return;
+  }
+  const period = Number(document.getElementById("petty-cash-report-period").value) === 12 ? 12 : 6;
+  const data = buildPettyCashReportData(period);
+  const workbook = window.XLSX.utils.book_new();
+  appendReportSheet(workbook, window.XLSX, "Petty Cash",
+    ["Date", "Type", "Payee", "Description", "Category", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"],
+    data.transactionRows);
+  appendReportSheet(workbook, window.XLSX, "Cash Reconciliations",
+    ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Notes"],
+    data.reconciliationRows);
+  window.XLSX.writeFile(
+    workbook,
+    "sourcewise-petty-cash-report-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
+  );
+  showToast("Petty Cash Excel report downloaded.");
+}
+
 function buildReportsData(period) {
   const months = monthRange(period);
   const monthSet = new Set(months);
@@ -3234,9 +3317,8 @@ function buildReportsData(period) {
       ""
     ]);
   });
-  const periodPettyCashTransactions = pettyCashTransactions.filter((transaction) =>
-    monthSet.has(transaction.transactionDate.slice(0, 7))
-  );
+  const pettyCashReport = buildPettyCashReportData(period);
+  const periodPettyCashTransactions = pettyCashReport.transactions;
   const activePettyCashExpenses = periodPettyCashTransactions.filter((transaction) =>
     transaction.type === "expense" && transaction.status === "Active"
   );
@@ -3306,29 +3388,8 @@ function buildReportsData(period) {
       order.totalAmount
     ];
   }).sort((left, right) => left[2].localeCompare(right[2]) || left[0].localeCompare(right[0]));
-  const pettyCashRows = periodPettyCashTransactions.map((transaction) => [
-    transaction.transactionDate,
-    pettyCashTransactionTypeLabel(transaction.type),
-    transaction.type === "expense" ? transaction.payee : "",
-    transaction.category,
-    transaction.paymentMethod,
-    transaction.currency,
-    transaction.amount,
-    transaction.status,
-    transaction.reference,
-    transaction.notes
-  ]).sort((left, right) => left[0].localeCompare(right[0]) || left[1].localeCompare(right[1]));
-  const reconciliationRows = pettyCashReconciliations.filter((reconciliation) =>
-    monthSet.has(reconciliation.reconciliationDate.slice(0, 7))
-  ).map((reconciliation) => [
-    reconciliation.reconciliationDate,
-    reconciliation.currency,
-    reconciliation.expectedCash,
-    reconciliation.countedCash,
-    reconciliation.variance,
-    pettyCashVarianceLabel(reconciliation.variance, reconciliation.currency),
-    reconciliation.notes
-  ]).sort((left, right) => left[0].localeCompare(right[0]));
+  const pettyCashRows = pettyCashReport.transactionRows;
+  const reconciliationRows = pettyCashReport.reconciliationRows;
   const supplierSpend = new Map();
   monthlySpendEntries.filter((entry) => monthSet.has(entry.month)).forEach((entry) => {
     const key = entry.supplierId + "\u0000" + entry.currency;
@@ -3470,7 +3531,7 @@ function downloadReportsWorkbook() {
   appendReportSheet(workbook, window.XLSX, "Supplier Summary",
     ["Supplier code", "Supplier", "Category", "Status", "Risk", "Currency", "Period spend"], data.supplierRows);
   appendReportSheet(workbook, window.XLSX, "Petty Cash",
-    ["Date", "Type", "Payee", "Category", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"], data.pettyCashRows);
+    ["Date", "Type", "Payee", "Description", "Category", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"], data.pettyCashRows);
   appendReportSheet(workbook, window.XLSX, "Cash Reconciliations",
     ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Notes"], data.reconciliationRows);
   window.XLSX.writeFile(
@@ -4084,6 +4145,8 @@ invoiceStatusFilter.addEventListener("change", renderInvoices);
 document.getElementById("reports-period").addEventListener("change", renderReports);
 document.getElementById("download-reports-excel").addEventListener("click", downloadReportsWorkbook);
 document.getElementById("print-reports").addEventListener("click", printReports);
+document.getElementById("petty-cash-report-period").addEventListener("change", renderPettyCashReport);
+document.getElementById("download-petty-cash-report").addEventListener("click", downloadPettyCashReport);
 document.getElementById("company-settings-logo-file").addEventListener("change", async (event) => {
   const file = event.currentTarget.files[0];
   if (!file) return;

@@ -111,6 +111,8 @@ Petty-cash expenses are included once in the Overview and Reports spend totals. 
 
 In a shared workspace, run the updated `supabase-schema.sql` in Supabase before using this section. Local-demo records stay in the current browser.
 
+The Petty Cash page includes a report for the last 6 or 12 months, with separate transaction and cash-reconciliation tables. Choose **Download Petty Cash Excel** to export those two reports, including descriptions and transaction status.
+
 ## Reports
 
 Open **Reports** in the sidebar and choose the last 6 or 12 months. The page includes monthly spend by supplier/payee and category, direct purchases, invoices and due dates, purchase orders and statuses, and a supplier summary with status, risk, and period spend. The Excel workbook also includes petty-cash transactions and cash reconciliations. Spend is kept separate by currency. Invoices are shown in the invoice report, including **Overdue** and **Voided** status, but are excluded from spend totals to avoid counting purchases twice. The cloud workspace currently loads up to 12 months of monthly spend for these reports.
