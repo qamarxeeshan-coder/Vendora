@@ -123,6 +123,17 @@ function monthLabel(value) {
   return new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(parts[0], parts[1] - 1, 1));
 }
 
+function monthLabelWithYear(value) {
+  const parts = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
+    .format(new Date(parts[0], parts[1] - 1, 1));
+}
+
+function dashboardSpendMonth() {
+  const value = document.getElementById("spend-period").value;
+  return /^\d{4}-\d{2}$/.test(value) ? value : monthKey(new Date());
+}
+
 function formatSpendTotals(entries, fallbackCurrency) {
   const totals = new Map();
   entries.forEach((entry) => totals.set(entry.currency, (totals.get(entry.currency) || 0) + entry.amount));
@@ -492,9 +503,72 @@ function renderSpendCategories(monthlyEntries) {
   });
 }
 
+function renderSpendBySupplier(monthlyEntries) {
+  const container = document.getElementById("supplier-spend-breakdown");
+  const periodLabel = document.getElementById("supplier-spend-period");
+  const month = dashboardSpendMonth();
+  container.replaceChildren();
+  periodLabel.textContent = "Top suppliers for " + monthLabelWithYear(month);
+
+  const groups = new Map();
+  monthlyEntries.forEach((entry) => {
+    const supplier = suppliers.find((item) => item.id === entry.supplierId);
+    if (!supplier) return;
+    const key = supplier.id + "\u0000" + entry.currency;
+    const group = groups.get(key) || {
+      supplierId: supplier.id,
+      name: supplier.name,
+      currency: entry.currency,
+      amount: 0
+    };
+    group.amount += entry.amount;
+    groups.set(key, group);
+  });
+
+  const entries = Array.from(groups.values())
+    .sort((left, right) => right.amount - left.amount || left.name.localeCompare(right.name))
+    .slice(0, 12);
+  if (entries.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "category-empty";
+    empty.textContent = "No supplier spend recorded in this period.";
+    container.appendChild(empty);
+    return;
+  }
+
+  const maxByCurrency = new Map();
+  entries.forEach((entry) => maxByCurrency.set(
+    entry.currency,
+    Math.max(maxByCurrency.get(entry.currency) || 0, entry.amount)
+  ));
+  const multipleCurrencies = new Set(entries.map((entry) => entry.currency)).size > 1;
+  entries.forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = "supplier-spend-row";
+
+    const name = document.createElement("span");
+    name.className = "supplier-spend-name";
+    name.textContent = multipleCurrencies ? entry.name + " · " + entry.currency : entry.name;
+    name.title = name.textContent;
+
+    const track = document.createElement("div");
+    track.className = "bar-track";
+    const bar = document.createElement("div");
+    bar.className = "bar-fill";
+    const maxAmount = maxByCurrency.get(entry.currency);
+    bar.style.width = (maxAmount > 0 ? Math.max(2, (entry.amount / maxAmount) * 100) : 0) + "%";
+    track.appendChild(bar);
+
+    const amount = document.createElement("strong");
+    amount.textContent = formatSpend(entry.amount, entry.currency);
+    row.append(name, track, amount);
+    container.appendChild(row);
+  });
+}
+
 function renderSpendDashboard() {
-  const period = Number(document.getElementById("spend-period").value) === 12 ? 12 : 6;
-  const months = monthRange(period);
+  const month = dashboardSpendMonth();
+  const months = [month];
   const monthSet = new Set(months);
   const entries = allSpendEntries().filter((entry) => monthSet.has(entry.month));
   const total = document.getElementById("spend-period-total");
@@ -502,9 +576,10 @@ function renderSpendDashboard() {
   total.textContent = formatSpendTotals(entries, "AED");
   note.textContent = entries.length && new Set(entries.map((entry) => entry.currency)).size > 1
     ? "Currencies are kept separate"
-    : "Last " + period + " months";
+    : monthLabelWithYear(month);
   renderSpendChart(months, entries);
   renderSpendCategories(entries);
+  renderSpendBySupplier(entries);
 }
 
 function supplierCategoryName(supplier) {
@@ -542,7 +617,7 @@ function normalizeSupplier(value, index) {
     country: String(value.country || ""),
     vatRegistrationNumber: String(value.vatRegistrationNumber || value.vat_registration_number || ""),
     paymentTerms: String(value.paymentTerms || value.payment_terms || "30 Days"),
-    currency: String(value.currency || "USD"),
+    currency: String(value.currency || "AED"),
     internalNotes: String(value.internalNotes || value.internal_notes || ""),
     spend: Number.isFinite(Number(value.spend)) ? Number(value.spend) : 0,
     status,
@@ -702,11 +777,9 @@ function toDatabaseMonthlySpend(entry) {
 }
 
 async function loadCloudMonthlySpend() {
-  const startMonth = monthRange(12)[0] + "-01";
   const { data, error } = await supabaseClient
     .from("supplier_monthly_spend")
     .select("supplier_id, spend_month, amount, currency")
-    .gte("spend_month", startMonth)
     .order("spend_month", { ascending: true });
   if (error) throw error;
   return data.map(mapDatabaseMonthlySpend);
@@ -3552,8 +3625,8 @@ function downloadMonthlySpendReport() {
     showToast("The Excel report tool could not load. Check your internet connection and try again.");
     return;
   }
-  const period = Number(document.getElementById("spend-period").value) === 12 ? 12 : 6;
-  const months = monthRange(period);
+  const month = dashboardSpendMonth();
+  const months = [month];
   const monthSet = new Set(months);
   const detailRows = monthlySpendEntries.map((entry) => {
     const supplier = suppliers.find((item) => item.id === entry.supplierId);
@@ -3637,7 +3710,7 @@ function downloadMonthlySpendReport() {
   window.XLSX.utils.book_append_sheet(workbook, detailSheet, "Spend Details");
   window.XLSX.writeFile(
     workbook,
-    "sourcewise-monthly-spend-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
+    "sourcewise-monthly-spend-" + month + "-" + reportDownloadDate() + ".xlsx"
   );
   showToast("Monthly spend Excel report downloaded.");
 }
@@ -4125,6 +4198,10 @@ async function startCloudMode(config) {
 document.getElementById("today-date").textContent = new Intl.DateTimeFormat("en", {
   weekday: "long", month: "long", day: "numeric", year: "numeric"
 }).format(new Date());
+
+const spendPeriodInput = document.getElementById("spend-period");
+spendPeriodInput.value = monthKey(new Date());
+spendPeriodInput.max = monthKey(new Date());
 
 document.querySelectorAll(".nav a[data-page]").forEach((link) => {
   link.addEventListener("click", (event) => {

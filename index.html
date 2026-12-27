@@ -115,6 +115,12 @@
     .bar-fill { height: 100%; border-radius: inherit; background: #60816a; }
     .category-row strong { min-width: 62px; color: #3e4a42; font-size: 9px; font-weight: 600; text-align: right; }
     .category-empty { padding: 20px 0; color: #849087; font-size: 10px; text-align: center; }
+    .supplier-spend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; padding: 7px 19px 15px; }
+    .supplier-spend-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(70px, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #f0f2ef; font-size: 10px; }
+    .supplier-spend-row:last-child { border-bottom: 0; }
+    .supplier-spend-name { overflow: hidden; color: #59655d; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .supplier-spend-row strong { color: #3e4a42; font-size: 10px; text-align: right; }
+    .supplier-spend-row .bar-track { min-width: 70px; }
     .table-panel { overflow: hidden; }
     .table-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 19px 14px; }
     .table-title h2 { margin: 0; font-size: 14px; font-weight: 650; }
@@ -316,6 +322,7 @@
       .page-heading-actions { align-items: flex-start; flex-direction: column-reverse; }
       .spend-heading-actions { justify-content: flex-start; }
       .middle-grid { grid-template-columns: 1fr; }
+      .supplier-spend-grid { grid-template-columns: 1fr; }
       .table-heading { align-items: flex-start; flex-direction: column; }
       .table-controls { width: 100%; }
       .search-wrap { flex: 1; }
@@ -453,8 +460,8 @@
 
         <section class="middle-grid" id="performance" aria-label="Spend overview and category breakdown">
           <article class="panel">
-            <div class="panel-heading"><div><h2>Spend overview</h2><p>Monthly totals and direct purchases</p></div><div class="spend-heading-actions"><label class="sr-only" for="spend-period">Spend period</label><select class="period-select" id="spend-period"><option value="6">Last 6 months</option><option value="12">Last 12 months</option></select><button class="secondary-button" id="download-monthly-spend" type="button">Download Excel</button></div></div>
-            <div class="spend-summary"><strong id="spend-period-total">AED 0</strong><span id="spend-period-note">Last 6 months</span></div>
+            <div class="panel-heading"><div><h2>Spend overview</h2><p>Monthly totals and direct purchases</p></div><div class="spend-heading-actions"><label class="sr-only" for="spend-period">Spend month</label><input class="period-select" id="spend-period" type="month" aria-label="Spend month"><button class="secondary-button" id="download-monthly-spend" type="button">Download Excel</button></div></div>
+            <div class="spend-summary"><strong id="spend-period-total">AED 0</strong><span id="spend-period-note">Selected month</span></div>
             <div class="chart" id="spend-chart" role="img" aria-label="Monthly spend chart"></div>
             <div class="chart-labels" id="spend-month-labels" aria-hidden="true"></div>
             <div class="chart-legend" id="spend-chart-legend"></div>
@@ -464,6 +471,13 @@
             <div class="panel-heading"><div><h2>Spend by category</h2><p>Recorded spend grouped by category</p></div></div>
             <div class="category-list" id="spend-category-breakdown"></div>
           </article>
+        </section>
+
+        <section class="panel table-panel" id="supplier-spend-overview" aria-label="Spend by supplier">
+          <div class="table-heading">
+            <div class="table-title"><h2>Spend by supplier</h2><p id="supplier-spend-period">Top suppliers for the selected period</p></div>
+          </div>
+          <div class="supplier-spend-grid" id="supplier-spend-breakdown"></div>
         </section>
 
         <section class="panel table-panel" id="suppliers" aria-label="Supplier directory">

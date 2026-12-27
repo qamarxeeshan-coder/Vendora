@@ -69,7 +69,7 @@ In Supplier Management, choose **Download Excel Template**, then add one supplie
 
 In **Supplier Management**, select a supplier and choose **Record Monthly Spend**. Enter a month up to the current month and an amount in that supplier's currency. Each supplier has one amount per month; saving the same supplier and month again replaces the previous amount. Admins and managers can record spend; viewers can only see it.
 
-The Overview dropdown shows the last 6 or 12 months of recorded spend. **Spend by category** uses the same selected period. Different currencies are displayed separately and are never added together. The Annual spend metric and each supplier's Annual spend show entries from the last 12 months. Newly imported suppliers have no spend until amounts are recorded.
+The Overview month selector shows recorded spend for the selected month. **Spend by category** and **Spend by supplier** use the same selected month. Different currencies are displayed separately and are never added together. The Annual spend metric and each supplier's Annual spend show entries from the last 12 months. Newly imported suppliers have no spend until amounts are recorded.
 
 On the Overview page, choose **Download Excel** beside the spend period to download an Excel workbook for the selected 6 or 12 months. It contains a month-and-currency summary and detail rows for monthly totals, direct purchase line items, and active petty-cash expenses, including their payment methods. Invoices and purchase orders are not included in this spend report. Different currencies remain separate.
 
