@@ -4446,7 +4446,7 @@ function setPage(page) {
           : isPurchaseOrders ? "Purchase Orders"
       : isDirectPurchases ? "Direct Purchases"
         : isInvoices ? "Invoice Management"
-          : isPettyCash ? "Petty Cash" : isReports ? "Reports" : isSettings ? "Settings" : "Overview";
+          : isPettyCash ? "Petty Cash" : isReports ? "Reports & Analytics" : isSettings ? "Settings" : "Dashboard";
   document.querySelectorAll(".nav a[data-page]").forEach((link) => {
     const active = link.dataset.page === page;
     link.classList.toggle("active", active);
@@ -4617,6 +4617,49 @@ updateDashboardGreeting("Workspace user");
 const spendPeriodInput = document.getElementById("spend-period");
 spendPeriodInput.value = monthKey(new Date());
 spendPeriodInput.max = monthKey(new Date());
+
+const workspaceNavigation = document.querySelector(".nav");
+const navigationLinks = new Map(
+  Array.from(workspaceNavigation.querySelectorAll("a[data-page]"), (link) => [link.dataset.page, link])
+);
+const navigationSections = [
+  { label: "Dashboard", pages: ["overview"] },
+  { label: "Suppliers & contracts", pages: ["suppliers", "contracts"] },
+  { label: "Procurement", pages: ["orders", "direct-purchases"] },
+  { label: "Finance", pages: ["invoices", "petty-cash"] },
+  { label: "Insights", pages: ["performance", "risk", "reports"] },
+  { label: "Administration", pages: ["settings"] }
+];
+const navigationLabels = {
+  overview: "Dashboard",
+  invoices: "Invoice Management",
+  reports: "Reports & Analytics"
+};
+workspaceNavigation.replaceChildren();
+navigationSections.forEach((section, index) => {
+  const group = document.createElement("div");
+  group.className = "nav-group";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", section.label);
+  if (index > 0) {
+    const heading = document.createElement("div");
+    heading.className = "nav-group-label";
+    heading.setAttribute("aria-hidden", "true");
+    heading.textContent = section.label;
+    group.appendChild(heading);
+  }
+  section.pages.forEach((page) => {
+    const link = navigationLinks.get(page);
+    if (!link) throw new Error(`Missing sidebar link for "${page}".`);
+    const label = link.querySelector("span:not(.count)");
+    if (!label) throw new Error(`Missing sidebar label for "${page}".`);
+    if (navigationLabels[page]) label.textContent = navigationLabels[page];
+    link.setAttribute("aria-label", label.textContent);
+    link.title = label.textContent;
+    group.appendChild(link);
+  });
+  workspaceNavigation.appendChild(group);
+});
 
 document.querySelectorAll(".nav a[data-page]").forEach((link) => {
   link.addEventListener("click", (event) => {

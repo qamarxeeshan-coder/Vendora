@@ -37,8 +37,14 @@
     .brand-name { overflow: hidden; max-width: 165px; font-size: 15px; font-weight: 700; letter-spacing: -.3px; text-overflow: ellipsis; white-space: nowrap; }
     .brand-name span { color: #a9c5ad; }
     .workspace-label { padding: 0 11px 12px; color: #899a8f; font-size: 10px; font-weight: 700; letter-spacing: 1.25px; text-transform: uppercase; }
-    .nav { display: grid; gap: 5px; }
+    .nav { display: grid; align-content: start; gap: 10px; min-height: 0; overflow-y: auto; scrollbar-color: #506157 transparent; scrollbar-width: thin; }
+    .nav::-webkit-scrollbar { width: 5px; }
+    .nav::-webkit-scrollbar-thumb { border-radius: 4px; background: #506157; }
+    .nav-group { display: grid; gap: 4px; }
+    .nav-group + .nav-group { padding-top: 8px; border-top: 1px solid #34453a; }
+    .nav-group-label { padding: 0 12px 3px; color: #899a8f; font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
     .nav a { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px; border-radius: 8px; color: var(--sidebar-muted); text-decoration: none; transition: background .15s, color .15s; }
+    .nav a span:not(.count) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nav a:hover, .nav a.active { background: #2a4034; color: white; }
     .nav a.active { box-shadow: inset 2px 0 #b6d2ba; }
     .nav svg { width: 17px; height: 17px; flex: none; }
@@ -321,7 +327,7 @@
     @media (max-width: 760px) {
       .sidebar { width: 67px; align-items: center; padding: 18px 9px; }
       .brand { padding: 0 0 28px; }
-      .brand-name, .workspace-label, .nav a span, .help-card, .profile-copy, .profile .more { display: none; }
+      .brand-name, .workspace-label, .nav-group-label, .nav a span, .help-card, .profile-copy, .profile .more { display: none; }
       .nav { width: 100%; }
       .nav a { justify-content: center; padding: 0; }
       .profile { width: 100%; justify-content: center; padding: 14px 0 0; }
@@ -1019,6 +1025,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261227-mvp-pages"></script>
+  <script src="app.js?v=20261228-grouped-navigation"></script>
 </body>
 </html>
