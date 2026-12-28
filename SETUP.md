@@ -95,6 +95,8 @@ Open **Purchase orders** in the sidebar and choose **Create Purchase Order**. Se
 
 New orders start as **Draft**. A manager can submit a draft for approval; an admin approves it. After approval, a manager or admin can mark it **Ordered**, **Partially received**, or **Received**. Orders can also be cancelled. Submitted and approved order details are locked; a pending order can be returned to Draft for changes. Viewers have read-only access.
 
+Open an approved purchase order and choose **Print LPO / Save as PDF** to print or save a supplier-ready local purchase order. The LPO shows your company and supplier addresses, VAT numbers, order and delivery dates, item prices, the standard Terms & Conditions, and a computer-generated notice. Draft, pending-approval, and cancelled orders cannot be printed as an LPO.
+
 Purchase orders are shared through Supabase when the app is configured for cloud mode. In local-demo mode, they are saved only in the current browser.
 
 ## Contracts

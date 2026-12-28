@@ -2963,15 +2963,15 @@ function purchaseOrderWorkflowNote(order, nextStatus) {
   if (!order) return "New orders start as drafts. Add line items, then submit the order for approval when it is ready.";
   if (order.status === "Draft") {
     return nextStatus === "Pending approval"
-      ? "Submitting the order locks its details until it is returned to Draft."
-      : "Draft details can be changed before you submit the order for approval.";
+      ? "Submitting the order locks its details until it is returned to Draft. LPO printing is available after approval."
+      : "Draft details can be changed before you submit the order for approval. LPO printing is available after approval.";
   }
   if (order.status === "Pending approval") {
     if (nextStatus === "Approved") return "Approving locks the order details. The next step is to mark it Ordered.";
     if (nextStatus === "Draft") return "Returning the order to Draft lets you make changes before resubmitting.";
     return currentRole === "admin" || dataMode === "local"
-      ? "Review the order, then approve it or return it to Draft."
-      : "Waiting for administrator approval. You can return the order to Draft or cancel it.";
+      ? "Review the order, then approve it or return it to Draft. LPO printing is available after approval."
+      : "Waiting for administrator approval. You can return the order to Draft or cancel it. LPO printing is available after approval.";
   }
   if (order.status === "Approved") return "The order is approved. Mark it Ordered when the supplier confirms.";
   if (order.status === "Ordered") return "Update the receiving status as items arrive.";
@@ -3017,6 +3017,12 @@ function updatePurchaseOrderFormState() {
   saveButton.hidden =
     !canManageSuppliers() || (!!order && !canEditDetails && !canChangeStatus);
   saveButton.textContent = purchaseOrderSaveLabel(order, nextStatus);
+  const printLpoButton = document.getElementById("print-purchase-order-lpo");
+  const canPrintLpo = !!order
+    && ["Approved", "Ordered", "Partially received", "Received"].includes(order.status);
+  printLpoButton.hidden = !order;
+  printLpoButton.disabled = !!order && !canPrintLpo;
+  printLpoButton.title = canPrintLpo ? "" : "Approve this purchase order before printing an LPO.";
   document.getElementById("purchase-order-workflow-note").textContent =
     purchaseOrderWorkflowNote(order, nextStatus);
 }
@@ -3164,6 +3170,104 @@ function openPurchaseOrderDialog(order) {
   updatePurchaseOrderTotals();
   updatePurchaseOrderFormState();
   purchaseOrderDialog.showModal();
+}
+
+function purchaseOrderLpoDate(value) {
+  if (!value) return "—";
+  const date = new Date(value + "T00:00:00");
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    }).format(date);
+}
+
+function purchaseOrderLpoAmount(value) {
+  return new Intl.NumberFormat("en", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number(value));
+}
+
+function appendLpoAddressLines(element, address, fallback) {
+  const lines = String(address || "").split(/\r?\n|,\s*/).map((line) => line.trim()).filter(Boolean);
+  element.replaceChildren();
+  (lines.length ? lines : [fallback]).forEach((value) => {
+    const line = document.createElement("div");
+    line.textContent = value;
+    element.appendChild(line);
+  });
+}
+
+function printPurchaseOrderLpo(orderId) {
+  const order = purchaseOrders.find((item) => item.id === orderId);
+  if (!order || !["Approved", "Ordered", "Partially received", "Received"].includes(order.status)) {
+    showToast("Only approved purchase orders can be printed as an LPO.");
+    return;
+  }
+  const supplier = suppliers.find((item) => item.id === order.supplierId);
+  if (!supplier) {
+    showToast("The supplier for this purchase order could not be found.");
+    return;
+  }
+
+  document.getElementById("lpo-company-name").textContent = companySettings.companyName;
+  appendLpoAddressLines(
+    document.getElementById("lpo-company-address"),
+    companySettings.address,
+    "Company address not provided"
+  );
+  const logo = document.getElementById("lpo-company-logo");
+  logo.hidden = !companySettings.logoDataUrl;
+  logo.src = companySettings.logoDataUrl || "";
+  document.getElementById("lpo-number").textContent = order.poNumber;
+  document.getElementById("lpo-supplier-name").textContent = supplier.name;
+  appendLpoAddressLines(
+    document.getElementById("lpo-supplier-address"),
+    [supplier.streetAddress, supplier.city, supplier.country].filter(Boolean).join(", "),
+    "Supplier address not provided"
+  );
+  document.getElementById("lpo-supplier-vat").textContent =
+    supplier.vatRegistrationNumber ? "VAT: " + supplier.vatRegistrationNumber : "";
+  document.getElementById("lpo-company-vat").textContent =
+    companySettings.vatTrn ? "VAT: " + companySettings.vatTrn : "";
+  document.getElementById("lpo-ship-to-name").textContent = companySettings.companyName;
+  appendLpoAddressLines(
+    document.getElementById("lpo-ship-to-address"),
+    companySettings.address,
+    "Company address not provided"
+  );
+  document.getElementById("lpo-order-date").textContent = purchaseOrderLpoDate(order.orderDate);
+  document.getElementById("lpo-delivery-date").textContent =
+    order.expectedDeliveryDate ? purchaseOrderLpoDate(order.expectedDeliveryDate) : "To be agreed";
+  document.getElementById("lpo-authorized-company").textContent = companySettings.companyName;
+  const itemRows = document.getElementById("lpo-item-rows");
+  itemRows.replaceChildren();
+  document.querySelector(".lpo-table").classList.toggle("lpo-table--single-item", order.items.length === 1);
+  order.items.forEach((item, index) => {
+    const row = document.createElement("tr");
+    [
+      String(index + 1),
+      item.description,
+      Number(item.quantity).toLocaleString("en", { maximumFractionDigits: 3 }),
+      purchaseOrderLpoAmount(item.unitPrice),
+      purchaseOrderLpoAmount(purchaseOrderItemTotal(item))
+    ].forEach((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    });
+    itemRows.appendChild(row);
+  });
+  document.getElementById("lpo-total").textContent = formatOrderMoney(order.totalAmount, order.currency);
+  document.getElementById("lpo-notes").textContent = order.notes;
+  document.getElementById("lpo-notes-section").hidden = !order.notes;
+
+  document.body.classList.add("printing-lpo");
+  window.addEventListener("afterprint", () => document.body.classList.remove("printing-lpo"), { once: true });
+  window.print();
 }
 
 function setDirectPurchaseCurrency(currency) {
@@ -5034,6 +5138,9 @@ document.getElementById("invoice-vat-treatment").addEventListener("change", (eve
   updateInvoiceVatTreatment(event.target.dataset.previousMode || "separate")
 );
 document.getElementById("purchase-order-status").addEventListener("change", updatePurchaseOrderFormState);
+document.getElementById("print-purchase-order-lpo").addEventListener("click", () =>
+  printPurchaseOrderLpo(editingPurchaseOrderId)
+);
 document.getElementById("add-purchase-order-item").addEventListener("click", () => {
   addPurchaseOrderItem({});
   updatePurchaseOrderTotals();

@@ -304,6 +304,46 @@
     .po-total-row { display: flex; justify-content: flex-end; gap: 18px; padding: 13px 0; border-top: 1px solid var(--line); color: #526057; font-size: 12px; }
     .po-total-row strong { min-width: 120px; color: #243b2e; text-align: right; }
     .po-workflow-note { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .lpo-print { display: none; }
+    .lpo-header { display: grid; grid-template-columns: minmax(0, 1fr) 235px; align-items: start; gap: 18px; }
+    .lpo-company { display: flex; align-items: flex-start; gap: 12px; }
+    .lpo-logo { width: 115px; height: 112px; flex: none; object-fit: contain; }
+    .lpo-company h1 { margin: 2px 0 8px; font-size: 20px; letter-spacing: -.3px; }
+    .lpo-address-lines { color: #000; font-size: 14px; line-height: 1.25; }
+    .lpo-title h2 { margin: 0 0 6px; padding: 8px 10px; background: #101087; color: white; font-size: 28px; text-align: center; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .lpo-meta, .lpo-table { border-collapse: collapse; border-spacing: 0; }
+    .lpo-meta { width: 100%; white-space: normal; }
+    .lpo-meta th, .lpo-meta td { padding: 7px 6px; border: .75pt solid #000 !important; font-size: 15px; }
+    .lpo-meta th { width: 43%; font-weight: 500; text-align: center; text-transform: none; }
+    .lpo-meta td { text-align: center; }
+    .lpo-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; margin: 18px 0 20px; }
+    .lpo-party { min-width: 0; }
+    .lpo-party h3 { margin: 0; padding: 8px 10px; border: .75pt solid #000 !important; font-size: 16px; font-weight: 500; }
+    .lpo-party-box { width: 100%; height: 160px; border: 0 !important; border-collapse: separate; border-spacing: 0; }
+    .lpo-party-box td { padding: 7px; border: 0; border-right: .75pt solid #000; border-bottom: .75pt solid #000; border-left: .75pt solid #000; vertical-align: top; font-size: 14px; line-height: 1.25; }
+    .lpo-party-box strong { display: block; margin-bottom: 2px; }
+    .lpo-vat { min-height: 16px; margin: 5px 6px 0; font-size: 13px; }
+    .lpo-table { width: 100%; table-layout: fixed; text-align: left; white-space: normal; }
+    .lpo-table th, .lpo-table td { padding: 7px 6px; border: .75pt solid #000 !important; font-size: 14px; vertical-align: top; }
+    .lpo-table th { background: #e8e8e8; font-weight: 500; text-align: center; text-transform: none; letter-spacing: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .lpo-table th:nth-child(1) { width: 12%; }
+    .lpo-table th:nth-child(2) { width: 48%; }
+    .lpo-table th:nth-child(3) { width: 10%; }
+    .lpo-table th:nth-child(4) { width: 14%; }
+    .lpo-table th:nth-child(5) { width: 16%; }
+    .lpo-table td:nth-child(n+3) { text-align: right; }
+    .lpo-table tr { break-inside: avoid; }
+    .lpo-table--single-item tbody td { height: 320px; }
+    .lpo-total { display: flex; justify-content: flex-end; gap: 18px; margin: 6px 0 17px; font-size: 16px; }
+    .lpo-total strong { min-width: 145px; padding: 3px 5px 5px; border-bottom: 2px double #000; text-align: right; }
+    .lpo-notes { margin: 0 0 14px; }
+    .lpo-notes h3, .lpo-terms h3 { margin: 0 0 5px; font-size: 15px; }
+    .lpo-notes p { margin: 0; font-size: 13px; line-height: 1.3; white-space: pre-wrap; }
+    .lpo-terms { margin-top: 8px; }
+    .lpo-terms ol { margin: 0; padding-left: 20px; font-size: 12px; line-height: 1.25; }
+    .lpo-terms li { padding-left: 2px; }
+    .lpo-authorized { margin-top: 24px; font-size: 13px; font-weight: 700; line-height: 1.35; }
+    .lpo-generated-note { margin-top: 18px; padding: 9px; background: #bdbdbd; font-size: 12px; font-weight: 700; text-align: center; }
     .profile-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 20px; }
     .profile-item dt { color: #849087; font-size: 10px; }
     .profile-item dd { margin: 5px 0 0; color: #334139; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
@@ -400,6 +440,7 @@
     }
     @media print {
       @page { size: A4 landscape; margin: 12mm; }
+      @page lpo { size: A4 portrait; margin: 6mm; }
       body { background: white; color: #19241e; }
       .sidebar, .topbar, #dashboard-page, #supplier-management, #purchase-order-management,
       #direct-purchase-management, #invoice-management, #petty-cash-management,
@@ -421,6 +462,14 @@
       #reports-page .report-table thead { display: table-header-group; }
       #reports-page .report-table tr { break-inside: avoid; }
       #reports-page .table-footer { padding: 6px 10px; }
+      body.printing-lpo { page: lpo; }
+      body.printing-lpo .app, body.printing-lpo dialog, body.printing-lpo .login-gate,
+      body.printing-lpo .toast { display: none !important; }
+      body.printing-lpo #lpo-print { display: block !important; }
+      #lpo-print { width: 100%; max-width: none; margin: 0; padding: 0; color: #000; font-family: Arial, sans-serif; }
+      .lpo-table thead { display: table-header-group; }
+      .lpo-notes, .lpo-terms, .lpo-authorized, .lpo-generated-note { break-inside: avoid; }
+      .lpo-generated-note { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     }
   </style>
 </head>
@@ -832,6 +881,54 @@
     </main>
   </div>
 
+  <section class="content lpo-print" id="lpo-print" aria-label="Local purchase order">
+    <header class="lpo-header">
+      <div class="lpo-company">
+        <img class="lpo-logo" id="lpo-company-logo" alt="" hidden>
+        <div><h1 id="lpo-company-name"></h1><div class="lpo-address-lines" id="lpo-company-address"></div></div>
+      </div>
+      <div class="lpo-title">
+        <h2>Purchase Order</h2>
+        <table class="lpo-meta"><tbody>
+          <tr><th>Date</th><td id="lpo-order-date"></td></tr>
+          <tr><th>P.O. No.</th><td id="lpo-number"></td></tr>
+          <tr><th>Delivery Date</th><td id="lpo-delivery-date"></td></tr>
+        </tbody></table>
+      </div>
+    </header>
+    <div class="lpo-parties">
+      <section class="lpo-party">
+        <h3>Vendor</h3>
+        <table class="lpo-party-box"><tbody><tr><td><strong id="lpo-supplier-name"></strong><div class="lpo-address-lines" id="lpo-supplier-address"></div></td></tr></tbody></table>
+        <p class="lpo-vat" id="lpo-supplier-vat"></p>
+      </section>
+      <section class="lpo-party">
+        <h3>Ship To</h3>
+        <table class="lpo-party-box"><tbody><tr><td><strong id="lpo-ship-to-name"></strong><div class="lpo-address-lines" id="lpo-ship-to-address"></div></td></tr></tbody></table>
+        <p class="lpo-vat" id="lpo-company-vat"></p>
+      </section>
+    </div>
+    <table class="lpo-table">
+      <thead><tr><th>Item</th><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+      <tbody id="lpo-item-rows"></tbody>
+    </table>
+    <div class="lpo-total"><span>Total</span><strong id="lpo-total"></strong></div>
+    <section class="lpo-notes" id="lpo-notes-section" hidden><h3>Order notes</h3><p id="lpo-notes"></p></section>
+    <section class="lpo-terms">
+      <h3>Terms &amp; Conditions</h3>
+      <ol>
+        <li>Items must be delivered on time. Incase, change in delivery date, a consent must be taken for acceptance before time. Any delays in the production leadtime may subject to compensation as per mutual agreement.</li>
+        <li>Vendor is requested to ensure 100% compliance on quality and specification as agreed in Quotation / Communication.</li>
+        <li>Payment partially with deliveries as per agreed terms.</li>
+        <li>Any faulty product will be replaced without any delay.</li>
+        <li>Incase of strict deadline, vendor has to arrange replacement on his own cost with special compensation mutually agreed.</li>
+        <li>Full Production will only start after approval on the given sample. Incase of sample rejection, this PO shall be considered NULL and VOID.</li>
+      </ol>
+    </section>
+    <div class="lpo-authorized">For and on behalf of<br><span id="lpo-authorized-company"></span></div>
+    <div class="lpo-generated-note">This is a computer-generated document and requires NO signature</div>
+  </section>
+
   <dialog id="supplier-dialog" aria-labelledby="dialog-title">
     <form id="supplier-form">
       <div class="dialog-head"><h2 id="dialog-title">Add New Supplier</h2><button class="close-button" type="button" id="close-dialog" aria-label="Close dialog">×</button></div>
@@ -964,7 +1061,7 @@
         <div class="po-total-row"><span>Order total</span><strong id="purchase-order-total">AED 0</strong></div>
         <div class="form-field"><label for="purchase-order-notes">Notes</label><textarea class="form-input form-textarea" id="purchase-order-notes" name="notes" maxlength="2000" placeholder="Optional delivery or procurement notes"></textarea></div>
       </div>
-      <div class="form-actions"><button class="secondary-button" type="button" id="cancel-purchase-order">Close</button><button class="primary-button" type="submit" id="save-purchase-order">Save purchase order</button></div>
+      <div class="form-actions"><button class="secondary-button" type="button" id="cancel-purchase-order">Close</button><button class="secondary-button" type="button" id="print-purchase-order-lpo" hidden>Print LPO / Save as PDF</button><button class="primary-button" type="submit" id="save-purchase-order">Save purchase order</button></div>
     </form>
   </dialog>
   <dialog id="direct-purchase-dialog" aria-labelledby="direct-purchase-dialog-title">
@@ -1106,6 +1203,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261228-workspace-notifications"></script>
+  <script src="app.js?v=20261228-lpo-template-4"></script>
 </body>
 </html>
