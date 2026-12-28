@@ -71,7 +71,7 @@
     .icon-button { position: relative; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #657269; }
     .icon-button:hover { border-color: var(--line); background: white; }
     .icon-button svg { width: 17px; height: 17px; }
-    .notification-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border: 1px solid white; border-radius: 50%; background: #d98554; }
+    .notification-count { position: absolute; top: -2px; right: -3px; display: grid; min-width: 17px; height: 17px; place-items: center; padding: 0 3px; border: 1px solid white; border-radius: 9px; background: #be7741; color: white; font-size: 8px; font-weight: 700; }
     .org-switch { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: white; color: #45534a; font-size: 11px; font-weight: 600; }
     .org-company-logo { width: 20px; height: 20px; object-fit: contain; border-radius: 4px; }
     .org-company-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -304,7 +304,7 @@
     .po-total-row { display: flex; justify-content: flex-end; gap: 18px; padding: 13px 0; border-top: 1px solid var(--line); color: #526057; font-size: 12px; }
     .po-total-row strong { min-width: 120px; color: #243b2e; text-align: right; }
     .po-workflow-note { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
-    .profile-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 20px; }
+    .profile-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 20px; }
     .profile-item dt { color: #849087; font-size: 10px; }
     .profile-item dd { margin: 5px 0 0; color: #334139; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
     .help-dialog-content { display: grid; gap: 15px; padding: 20px 21px; }
@@ -314,6 +314,16 @@
     .help-topic h3 { margin: 0 0 5px; color: var(--ink); font-size: 12px; }
     .help-topic p { margin: 0 0 8px; color: var(--muted); font-size: 11px; line-height: 1.55; }
     .help-topic button { padding: 0; border: 0; background: none; color: var(--green-dark); font-size: 11px; font-weight: 650; text-align: left; }
+    .workspace-dialog-note { margin: 0; padding: 0 21px 18px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .notification-list { display: grid; gap: 8px; padding: 14px 18px; }
+    .notification-item { display: grid; width: 100%; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); text-align: left; }
+    .notification-item:hover, .notification-item:focus-visible { border-color: #a6bbaa; background: #f6f9f6; }
+    .notification-item strong { font-size: 12px; }
+    .notification-item span { color: var(--muted); font-size: 10px; line-height: 1.45; }
+    .notification-item small { color: var(--green-dark); font-size: 10px; font-weight: 650; }
+    .notification-note { margin: 0; padding: 0 18px 16px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    #workspace-dialog { width: min(560px, calc(100% - 32px)); }
+    #notifications-dialog { width: min(520px, calc(100% - 32px)); }
     .login-gate { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 18px; background: var(--canvas); }
     .login-gate[hidden] { display: none; }
     .login-card { display: grid; width: min(390px, 100%); gap: 14px; padding: 30px; border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: var(--shadow); }
@@ -451,10 +461,10 @@
       <header class="topbar">
         <div class="breadcrumb" id="page-breadcrumb">Workspace&nbsp; / &nbsp;<strong>Overview</strong></div>
         <div class="top-actions">
-          <button class="org-switch" id="company-workspace-switch" type="button"><span class="org-dot" id="company-workspace-dot"></span><img class="org-company-logo" id="company-workspace-logo" alt="" hidden><span class="org-company-name" id="company-workspace-name">Acme Industries</span><span aria-hidden="true">⌄</span></button>
+          <button class="org-switch" id="company-workspace-switch" type="button" aria-label="View workspace details" aria-haspopup="dialog" aria-controls="workspace-dialog"><span class="org-dot" id="company-workspace-dot"></span><img class="org-company-logo" id="company-workspace-logo" alt="" hidden><span class="org-company-name" id="company-workspace-name">Acme Industries</span><span aria-hidden="true">⌄</span></button>
           <button class="secondary-button" id="sign-out" type="button" hidden>Sign out</button>
           <button class="icon-button" id="open-help-icon" type="button" aria-label="Open help guide" aria-haspopup="dialog" aria-controls="help-dialog"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M9.7 9a2.4 2.4 0 1 1 4.1 1.7c-1.1 1.1-1.8 1.2-1.8 2.8m0 3h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-          <button class="icon-button" type="button" aria-label="Notifications" data-toast="You're all caught up"><svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="notification-dot"></span></button>
+          <button class="icon-button" id="open-notifications" type="button" aria-label="Notifications, no current alerts" aria-haspopup="dialog" aria-controls="notifications-dialog"><svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="notification-count" id="notification-count" hidden>0</span></button>
         </div>
       </header>
 
@@ -899,6 +909,25 @@
     </div>
     <div class="form-actions"><button class="secondary-button" type="button" id="close-help-footer">Close</button></div>
   </dialog>
+  <dialog id="workspace-dialog" aria-labelledby="workspace-title">
+    <div class="dialog-head"><h2 id="workspace-title">Workspace details</h2><button class="close-button" type="button" id="close-workspace" aria-label="Close dialog">×</button></div>
+    <dl class="profile-details workspace-details">
+      <div class="profile-item"><dt>Company</dt><dd id="workspace-company">Acme Industries</dd></div>
+      <div class="profile-item"><dt>Contact email</dt><dd id="workspace-email">Not provided</dd></div>
+      <div class="profile-item"><dt>Phone</dt><dd id="workspace-phone">Not provided</dd></div>
+      <div class="profile-item"><dt>Website</dt><dd id="workspace-website">Not provided</dd></div>
+      <div class="profile-item"><dt>Address</dt><dd id="workspace-address">Not provided</dd></div>
+      <div class="profile-item"><dt>Mode</dt><dd id="workspace-mode">Local demo</dd></div>
+    </dl>
+    <p class="workspace-dialog-note">This app uses one shared company profile per Supabase project. This button shows workspace details; it does not switch between workspaces.</p>
+    <div class="form-actions"><button class="secondary-button" type="button" id="workspace-settings">Open company settings</button><button class="secondary-button" type="button" id="close-workspace-footer">Close</button></div>
+  </dialog>
+  <dialog id="notifications-dialog" aria-labelledby="notifications-title">
+    <div class="dialog-head"><h2 id="notifications-title">Notifications</h2><button class="close-button" type="button" id="close-notifications" aria-label="Close dialog">×</button></div>
+    <div class="notification-list" id="notification-list" aria-live="polite"><div class="empty-state">You're all caught up.</div></div>
+    <p class="notification-note">These alerts reflect current records and are not push or email notifications. An alert remains until its underlying status or date changes.</p>
+    <div class="form-actions"><button class="secondary-button" type="button" id="close-notifications-footer">Close</button></div>
+  </dialog>
   <dialog id="spend-dialog" aria-labelledby="spend-dialog-title">
     <form id="spend-form">
       <div class="dialog-head"><h2 id="spend-dialog-title">Record monthly spend</h2><button class="close-button" type="button" id="close-spend" aria-label="Close dialog">×</button></div>
@@ -1077,6 +1106,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261228-account-help"></script>
+  <script src="app.js?v=20261228-workspace-notifications"></script>
 </body>
 </html>

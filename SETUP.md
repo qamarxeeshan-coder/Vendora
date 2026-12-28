@@ -57,6 +57,8 @@ The HTML, JavaScript, and config files need to be hosted together on a static we
 
 Open **Settings** in the sidebar to set the company name, contact email, phone, website, address, VAT/TRN number, and logo. The logo can be a PNG, JPG, or WebP image up to 500 KB. The company name and logo appear in the workspace branding; company details are included on printed reports. In local-demo mode, settings stay in the current browser. In a shared Supabase workspace, settings are shared with all workspace users; admins and managers can edit them, while viewers can review them. This app currently uses one shared company profile per Supabase project.
 
+The company selector in the top bar opens these workspace details; it does not switch between workspaces. The notification bell shows current in-app alerts for overdue invoices, purchase orders awaiting approval or past expected delivery, suppliers pending review, and high-risk suppliers. Alerts are derived from current records, are not marked read/unread, and do not send email or push notifications. Contract renewal reminders are not included.
+
 Until the Supabase URL and public key are entered, the app stays in local-demo mode and saves data only in the current browser. The local supplier list now starts empty; old built-in demo supplier rows are removed on reload, while suppliers you added are kept. Existing local suppliers are not automatically uploaded to the new database.
 
 To update an existing live deployment with monthly spend, purchases, contracts, purchase orders, invoices, or petty cash, first run the updated `supabase-schema.sql` in Supabase, then upload the updated app files to the same hosting project.

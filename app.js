@@ -24,6 +24,8 @@ const dialog = document.getElementById("supplier-dialog");
 const profileDialog = document.getElementById("profile-dialog");
 const accountDialog = document.getElementById("account-dialog");
 const helpDialog = document.getElementById("help-dialog");
+const workspaceDialog = document.getElementById("workspace-dialog");
+const notificationsDialog = document.getElementById("notifications-dialog");
 const spendDialog = document.getElementById("spend-dialog");
 const purchaseOrderDialog = document.getElementById("purchase-order-dialog");
 const contractDialog = document.getElementById("contract-dialog");
@@ -1193,7 +1195,7 @@ function applyCompanyBranding() {
   document.getElementById("company-workspace-logo").hidden = !logo;
   document.getElementById("company-workspace-logo").src = logo;
   document.getElementById("company-workspace-dot").hidden = Boolean(logo);
-  document.getElementById("company-workspace-switch").dataset.toast = companyName + " workspace selected";
+  document.getElementById("company-workspace-switch").setAttribute("aria-label", "View workspace details for " + companyName);
   document.title = companyName + " — Supplier relationship management";
   document.getElementById("reports-print-company-name").textContent = companyName + " Procurement Reports";
   const printLogo = document.getElementById("reports-company-logo");
@@ -2039,6 +2041,7 @@ function renderManagement() {
   document.getElementById("import-suppliers").disabled = !canManageSuppliers();
   document.querySelector('label[for="import-suppliers"]').hidden = !canManageSuppliers();
   document.getElementById("open-supplier").disabled = !canManageSuppliers();
+  renderNotifications();
 }
 
 function purchaseOrderStatusClass(status) {
@@ -2174,6 +2177,7 @@ function renderInvoices() {
       currency: invoice.currency
     })), "AED");
   document.getElementById("create-invoice").disabled = !canManageSuppliers() || suppliers.length === 0;
+  renderNotifications();
 }
 
 function renderDirectPurchases() {
@@ -2332,6 +2336,109 @@ function renderPurchaseOrders() {
   document.getElementById("purchase-order-result-count").textContent =
     "Showing " + matches.length + " of " + purchaseOrders.length + " purchase orders";
   document.getElementById("create-purchase-order").disabled = !canManageSuppliers() || suppliers.length === 0;
+  renderNotifications();
+}
+
+function notificationCountLabel(count, singular, plural) {
+  return count + " " + (count === 1 ? singular : plural);
+}
+
+function renderNotifications() {
+  const today = localDateValue(new Date());
+  const pendingSuppliers = suppliers.filter((supplier) =>
+    supplier.status === "Pending" || supplier.status === "In review"
+  ).length;
+  const highRiskSuppliers = suppliers.filter((supplier) => supplier.risk === "High").length;
+  const pendingApprovalOrders = purchaseOrders.filter((order) => order.status === "Pending approval").length;
+  const overdueOrders = purchaseOrders.filter((order) =>
+    ["Approved", "Ordered", "Partially received"].includes(order.status)
+      && order.expectedDeliveryDate && order.expectedDeliveryDate < today
+  ).length;
+  const overdueInvoices = invoices.filter(invoiceIsOverdue).length;
+  const alerts = [];
+
+  if (overdueInvoices) {
+    alerts.push({
+      count: overdueInvoices,
+      title: notificationCountLabel(overdueInvoices, "overdue invoice", "overdue invoices"),
+      detail: "The due date has passed and the invoice is not marked Paid or Voided.",
+      action: "Review overdue invoices",
+      page: "invoices",
+      filter: "Overdue"
+    });
+  }
+  if (pendingApprovalOrders) {
+    alerts.push({
+      count: pendingApprovalOrders,
+      title: notificationCountLabel(pendingApprovalOrders, "purchase order awaiting approval", "purchase orders awaiting approval"),
+      detail: "These submitted orders are waiting for an administrator's decision.",
+      action: "Review purchase orders",
+      page: "orders",
+      filter: "Pending approval"
+    });
+  }
+  if (overdueOrders) {
+    alerts.push({
+      count: overdueOrders,
+      title: notificationCountLabel(overdueOrders, "purchase order past expected delivery", "purchase orders past expected delivery"),
+      detail: "The expected delivery date has passed and the order is not marked Received or Cancelled.",
+      action: "Review purchase orders",
+      page: "orders",
+      filter: "all"
+    });
+  }
+  if (pendingSuppliers) {
+    alerts.push({
+      count: pendingSuppliers,
+      title: notificationCountLabel(pendingSuppliers, "supplier pending review", "suppliers pending review"),
+      detail: "These suppliers are marked Pending or In review.",
+      action: "Review supplier status",
+      page: "risk"
+    });
+  }
+  if (highRiskSuppliers) {
+    alerts.push({
+      count: highRiskSuppliers,
+      title: notificationCountLabel(highRiskSuppliers, "high-risk supplier", "high-risk suppliers"),
+      detail: "These suppliers have a High risk rating.",
+      action: "Review supplier risk",
+      page: "risk"
+    });
+  }
+
+  const list = document.getElementById("notification-list");
+  list.replaceChildren();
+  if (alerts.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "You're all caught up.";
+    list.appendChild(empty);
+  } else {
+    alerts.forEach((alert) => {
+      const button = document.createElement("button");
+      button.className = "notification-item";
+      button.type = "button";
+      button.dataset.notificationPage = alert.page;
+      if (alert.filter) button.dataset.notificationFilter = alert.filter;
+      const title = document.createElement("strong");
+      title.textContent = alert.title;
+      const detail = document.createElement("span");
+      detail.textContent = alert.detail;
+      const action = document.createElement("small");
+      action.textContent = alert.action + " →";
+      button.append(title, detail, action);
+      list.appendChild(button);
+    });
+  }
+
+  const count = alerts.reduce((total, alert) => total + alert.count, 0);
+  const badge = document.getElementById("notification-count");
+  badge.hidden = count === 0;
+  badge.textContent = count > 99 ? "99+" : String(count);
+  document.getElementById("open-notifications").setAttribute(
+    "aria-label",
+    count ? "Notifications, " + count + " current alerts" : "Notifications, no current alerts"
+  );
 }
 
 function contractEffectiveStatus(contract) {
@@ -4541,6 +4648,17 @@ function showHelpDialog() {
   helpDialog.showModal();
 }
 
+function showWorkspaceDialog() {
+  document.getElementById("workspace-company").textContent = companySettings.companyName || "Not provided";
+  document.getElementById("workspace-email").textContent = companySettings.contactEmail || "Not provided";
+  document.getElementById("workspace-phone").textContent = companySettings.phone || "Not provided";
+  document.getElementById("workspace-website").textContent = companySettings.website || "Not provided";
+  document.getElementById("workspace-address").textContent = companySettings.address || "Not provided";
+  document.getElementById("workspace-mode").textContent =
+    dataMode === "cloud" ? "Shared workspace" : "Local demo — this browser only";
+  workspaceDialog.showModal();
+}
+
 async function loadCloudSuppliers() {
   const { data, error } = await supabaseClient.from("suppliers").select("*").order("created_at", { ascending: false });
   if (error) {
@@ -4981,6 +5099,10 @@ document.getElementById("close-account").addEventListener("click", () => account
 document.getElementById("close-account-footer").addEventListener("click", () => accountDialog.close());
 document.getElementById("close-help").addEventListener("click", () => helpDialog.close());
 document.getElementById("close-help-footer").addEventListener("click", () => helpDialog.close());
+document.getElementById("close-workspace").addEventListener("click", () => workspaceDialog.close());
+document.getElementById("close-workspace-footer").addEventListener("click", () => workspaceDialog.close());
+document.getElementById("close-notifications").addEventListener("click", () => notificationsDialog.close());
+document.getElementById("close-notifications-footer").addEventListener("click", () => notificationsDialog.close());
 document.getElementById("close-spend").addEventListener("click", () => spendDialog.close());
 document.getElementById("cancel-spend").addEventListener("click", () => spendDialog.close());
 document.getElementById("close-purchase-order").addEventListener("click", () => purchaseOrderDialog.close());
@@ -5014,6 +5136,12 @@ accountDialog.addEventListener("click", (event) => {
 });
 helpDialog.addEventListener("click", (event) => {
   if (event.target === helpDialog) helpDialog.close();
+});
+workspaceDialog.addEventListener("click", (event) => {
+  if (event.target === workspaceDialog) workspaceDialog.close();
+});
+notificationsDialog.addEventListener("click", (event) => {
+  if (event.target === notificationsDialog) notificationsDialog.close();
 });
 spendDialog.addEventListener("click", (event) => {
   if (event.target === spendDialog) spendDialog.close();
@@ -5566,6 +5694,17 @@ document.getElementById("account-sign-out").addEventListener("click", () => {
 });
 document.getElementById("open-help").addEventListener("click", showHelpDialog);
 document.getElementById("open-help-icon").addEventListener("click", showHelpDialog);
+document.getElementById("company-workspace-switch").addEventListener("click", showWorkspaceDialog);
+document.getElementById("workspace-settings").addEventListener("click", () => {
+  workspaceDialog.close();
+  const destination = document.querySelector('.nav a[data-page="settings"]');
+  if (!destination) throw new Error("Missing Settings navigation link.");
+  destination.click();
+});
+document.getElementById("open-notifications").addEventListener("click", () => {
+  renderNotifications();
+  notificationsDialog.showModal();
+});
 document.querySelectorAll("[data-help-page]").forEach((button) => {
   button.addEventListener("click", () => {
     const destination = document.querySelector(`.nav a[data-page="${button.dataset.helpPage}"]`);
@@ -5573,6 +5712,28 @@ document.querySelectorAll("[data-help-page]").forEach((button) => {
     helpDialog.close();
     destination.click();
   });
+});
+document.getElementById("notification-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-notification-page]");
+  if (!button) return;
+  const page = button.dataset.notificationPage;
+  const filter = button.dataset.notificationFilter;
+  const destination = document.querySelector(`.nav a[data-page="${page}"]`);
+  if (!destination) throw new Error(`Missing notifications destination for "${page}".`);
+  if (filter === "Overdue" && page === "invoices") {
+    invoiceStatusFilter.value = filter;
+    invoiceSearch.value = "";
+  }
+  if (filter === "Pending approval" && page === "orders") {
+    purchaseOrderStatusFilter.value = filter;
+    purchaseOrderSearch.value = "";
+  }
+  if (filter === "all" && page === "orders") {
+    purchaseOrderStatusFilter.value = "all";
+    purchaseOrderSearch.value = "";
+  }
+  notificationsDialog.close();
+  destination.click();
 });
 document.getElementById("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
