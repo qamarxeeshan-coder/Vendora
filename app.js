@@ -22,6 +22,8 @@ const resultCount = document.getElementById("result-count");
 const managementResultCount = document.getElementById("management-result-count");
 const dialog = document.getElementById("supplier-dialog");
 const profileDialog = document.getElementById("profile-dialog");
+const accountDialog = document.getElementById("account-dialog");
+const helpDialog = document.getElementById("help-dialog");
 const spendDialog = document.getElementById("spend-dialog");
 const purchaseOrderDialog = document.getElementById("purchase-order-dialog");
 const contractDialog = document.getElementById("contract-dialog");
@@ -69,6 +71,7 @@ let editingPettyCashTransactionId = null;
 let toastTimeout;
 let dataMode = "local";
 let currentRole = "manager";
+let currentUser = null;
 let supabaseClient = null;
 let realtimeChannel = null;
 let pettyCashDataReady = true;
@@ -4501,12 +4504,14 @@ function updateDashboardGreeting(displayName) {
 }
 
 function displayCloudApp(user, role) {
+  currentUser = user;
   currentRole = role;
   dataMode = "cloud";
   document.getElementById("data-mode-status").textContent = "Shared workspace · " + role;
   document.getElementById("sign-out").hidden = false;
   const displayName = getUserDisplayName(user);
   document.getElementById("profile-name").textContent = displayName;
+  document.getElementById("open-account").setAttribute("aria-label", "Open account details for " + displayName);
   updateDashboardGreeting(displayName);
   const profileRole = document.getElementById("profile-role");
   profileRole.textContent = role.charAt(0).toUpperCase() + role.slice(1);
@@ -4514,6 +4519,26 @@ function displayCloudApp(user, role) {
   loginGate.hidden = true;
   setPage(pageFromLocationHash());
   renderAll();
+}
+
+function showAccountDialog() {
+  document.getElementById("account-name").textContent =
+    document.getElementById("profile-name").textContent;
+  document.getElementById("account-email").textContent =
+    currentUser && typeof currentUser.email === "string" && currentUser.email.trim()
+      ? currentUser.email
+      : dataMode === "local" ? "Not signed in (local demo)" : "Not provided";
+  document.getElementById("account-role").textContent =
+    document.getElementById("profile-role").textContent;
+  document.getElementById("account-workspace").textContent = companySettings.companyName;
+  document.getElementById("account-mode").textContent =
+    dataMode === "cloud" ? "Shared workspace" : "Local demo — this browser only";
+  document.getElementById("account-sign-out").hidden = dataMode !== "cloud";
+  accountDialog.showModal();
+}
+
+function showHelpDialog() {
+  helpDialog.showModal();
 }
 
 async function loadCloudSuppliers() {
@@ -4952,6 +4977,10 @@ document.getElementById("close-dialog").addEventListener("click", () => dialog.c
 document.getElementById("cancel-dialog").addEventListener("click", () => dialog.close());
 document.getElementById("close-profile").addEventListener("click", () => profileDialog.close());
 document.getElementById("close-profile-footer").addEventListener("click", () => profileDialog.close());
+document.getElementById("close-account").addEventListener("click", () => accountDialog.close());
+document.getElementById("close-account-footer").addEventListener("click", () => accountDialog.close());
+document.getElementById("close-help").addEventListener("click", () => helpDialog.close());
+document.getElementById("close-help-footer").addEventListener("click", () => helpDialog.close());
 document.getElementById("close-spend").addEventListener("click", () => spendDialog.close());
 document.getElementById("cancel-spend").addEventListener("click", () => spendDialog.close());
 document.getElementById("close-purchase-order").addEventListener("click", () => purchaseOrderDialog.close());
@@ -4979,6 +5008,12 @@ dialog.addEventListener("click", (event) => {
 });
 profileDialog.addEventListener("click", (event) => {
   if (event.target === profileDialog) profileDialog.close();
+});
+accountDialog.addEventListener("click", (event) => {
+  if (event.target === accountDialog) accountDialog.close();
+});
+helpDialog.addEventListener("click", (event) => {
+  if (event.target === helpDialog) helpDialog.close();
 });
 spendDialog.addEventListener("click", (event) => {
   if (event.target === spendDialog) spendDialog.close();
@@ -5523,6 +5558,21 @@ document.getElementById("sign-out").addEventListener("click", async () => {
     console.error("Could not sign out.", error);
     showToast("Could not sign out. Please try again.");
   }
+});
+document.getElementById("open-account").addEventListener("click", showAccountDialog);
+document.getElementById("account-sign-out").addEventListener("click", () => {
+  accountDialog.close();
+  document.getElementById("sign-out").click();
+});
+document.getElementById("open-help").addEventListener("click", showHelpDialog);
+document.getElementById("open-help-icon").addEventListener("click", showHelpDialog);
+document.querySelectorAll("[data-help-page]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const destination = document.querySelector(`.nav a[data-page="${button.dataset.helpPage}"]`);
+    if (!destination) throw new Error(`Missing help destination for "${button.dataset.helpPage}".`);
+    helpDialog.close();
+    destination.click();
+  });
 });
 document.getElementById("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
