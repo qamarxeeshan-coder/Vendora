@@ -294,10 +294,10 @@ begin
     raise exception 'Only a workspace administrator can restore a backup.';
   end if;
   if p_backup is null or octet_length(p_backup::text) > 26214400
-    or p_backup->>'application' is distinct from 'Sourcewise'
+    or p_backup->>'application' not in ('Vendora', 'Sourcewise')
     or p_backup->'formatVersion' is distinct from '2'::jsonb
     or p_backup->>'dataMode' is distinct from 'cloud' then
-    raise exception 'This is not a supported Sourcewise cloud backup (format version 2).';
+    raise exception 'This is not a supported Vendora cloud backup (format version 2).';
   end if;
   v_data := p_backup->'data';
   if jsonb_typeof(v_data) is distinct from 'object'

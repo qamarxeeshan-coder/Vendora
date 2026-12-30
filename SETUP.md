@@ -1,4 +1,4 @@
-# Sourcewise setup
+# Vendora setup
 
 The app can run as a local demo, or connect to Supabase so signed-in users see the same supplier records on different devices.
 
@@ -18,7 +18,7 @@ The app can run as a local demo, or connect to Supabase so signed-in users see t
 6. In **Project Settings → API**, copy the Project URL and the public anon/publishable key. Add both to `supabase-config.js`:
 
    ```js
-   window.SOURCEWISE_CONFIG = {
+   window.VENDORA_CONFIG = {
      supabaseUrl: "YOUR_PROJECT_URL",
      supabaseAnonKey: "YOUR_PUBLIC_ANON_OR_PUBLISHABLE_KEY"
    };
@@ -77,7 +77,7 @@ On the Overview page, choose **Download Excel** beside the spend period to downl
 
 Choose **Download Backup** on the Overview or Settings page to download a JSON backup of company settings, supplier records, monthly spend, direct purchases, contracts, purchase orders, invoices, petty-cash transactions, and cash reconciliations. In cloud mode it fetches all monthly spend history, not only the months shown on the dashboard. This is a manual download, not an automatic or scheduled backup; store the file securely because it includes company and supplier contact details, contract details, the company logo, and internal notes. Local-demo backups include only data saved in the current browser.
 
-To restore a cloud workspace, first run the latest `supabase-schema.sql` in your Supabase project and sign in as an **admin**. Open **Settings → Restore Backup**, select a Sourcewise cloud backup (format version 2, up to 25 MB), review the record counts, confirm that you downloaded a fresh backup of the current workspace, and type `RESTORE`. Restore replaces the shared business records and company settings; it does not change user accounts or roles. The database performs the replacement atomically, so a failed restore does not leave a partially replaced workspace. Local-demo backups and older or incomplete backup formats cannot be restored. Keep the current backup somewhere separate; this action cannot be undone in the app.
+To restore a cloud workspace, first run the latest `supabase-schema.sql` in your Supabase project and sign in as an **admin**. Open **Settings → Restore Backup**, select a Vendora cloud backup (format version 2, up to 25 MB), review the record counts, confirm that you downloaded a fresh backup of the current workspace, and type `RESTORE`. Restore replaces the shared business records and company settings; it does not change user accounts or roles. The database performs the replacement atomically, so a failed restore does not leave a partially replaced workspace. Local-demo backups and older or incomplete backup formats cannot be restored. Legacy Sourcewise backups remain supported. Keep the current backup somewhere separate; this action cannot be undone in the app.
 
 ## Record purchases without a purchase order
 

@@ -1,4 +1,4 @@
-const supplierStorageKey = "sourcewise-suppliers";
+const supplierStorageKey = "vendora-suppliers";
 const rows = document.getElementById("supplier-rows");
 const managementRows = document.getElementById("management-rows");
 const purchaseOrderRows = document.getElementById("purchase-order-rows");
@@ -34,15 +34,41 @@ const invoiceDialog = document.getElementById("invoice-dialog");
 const toast = document.getElementById("toast");
 const loginGate = document.getElementById("login-gate");
 const appShell = document.querySelector(".app");
-const monthlySpendStorageKey = "sourcewise-monthly-spend";
-const purchaseOrderStorageKey = "sourcewise-purchase-orders";
-const contractStorageKey = "sourcewise-contracts";
-const directPurchaseStorageKey = "sourcewise-direct-purchases";
-const invoiceStorageKey = "sourcewise-invoices";
-const pettyCashStorageKey = "sourcewise-petty-cash-transactions";
-const pettyCashReconciliationStorageKey = "sourcewise-petty-cash-reconciliations";
+const monthlySpendStorageKey = "vendora-monthly-spend";
+const purchaseOrderStorageKey = "vendora-purchase-orders";
+const contractStorageKey = "vendora-contracts";
+const directPurchaseStorageKey = "vendora-direct-purchases";
+const invoiceStorageKey = "vendora-invoices";
+const pettyCashStorageKey = "vendora-petty-cash-transactions";
+const pettyCashReconciliationStorageKey = "vendora-petty-cash-reconciliations";
 const contractStatuses = ["Draft", "Active", "Completed", "Terminated"];
-const companySettingsStorageKey = "sourcewise-company-settings";
+const companySettingsStorageKey = "vendora-company-settings";
+
+function migrateLegacyLocalStorageKeys() {
+  try {
+    const keyPairs = [
+      ["sourcewise-suppliers", supplierStorageKey],
+      ["sourcewise-monthly-spend", monthlySpendStorageKey],
+      ["sourcewise-purchase-orders", purchaseOrderStorageKey],
+      ["sourcewise-contracts", contractStorageKey],
+      ["sourcewise-direct-purchases", directPurchaseStorageKey],
+      ["sourcewise-invoices", invoiceStorageKey],
+      ["sourcewise-petty-cash-transactions", pettyCashStorageKey],
+      ["sourcewise-petty-cash-reconciliations", pettyCashReconciliationStorageKey],
+      ["sourcewise-company-settings", companySettingsStorageKey]
+    ];
+    keyPairs.forEach(([oldKey, newKey]) => {
+      const savedValue = localStorage.getItem(oldKey);
+      if (savedValue !== null && localStorage.getItem(newKey) === null) {
+        localStorage.setItem(newKey, savedValue);
+      }
+    });
+  } catch (error) {
+    console.error("Could not migrate legacy Vendora local data.", error);
+  }
+}
+
+migrateLegacyLocalStorageKeys();
 const defaultCompanySettings = {
   companyName: "Acme Industries",
   contactEmail: "",
@@ -3929,7 +3955,7 @@ function downloadPettyCashReport() {
     data.reconciliationRows);
   window.XLSX.writeFile(
     workbook,
-    "sourcewise-petty-cash-report-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
+    "vendora-petty-cash-report-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
   );
   showToast("Petty Cash Excel report downloaded.");
 }
@@ -4181,7 +4207,7 @@ function downloadReportsWorkbook() {
     ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Notes"], data.reconciliationRows);
   window.XLSX.writeFile(
     workbook,
-    "sourcewise-procurement-reports-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
+    "vendora-procurement-reports-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
   );
   showToast("Procurement reports Excel workbook downloaded.");
 }
@@ -4282,7 +4308,7 @@ function downloadMonthlySpendReport() {
   window.XLSX.utils.book_append_sheet(workbook, detailSheet, "Spend Details");
   window.XLSX.writeFile(
     workbook,
-    "sourcewise-monthly-spend-" + month + "-" + reportDownloadDate() + ".xlsx"
+    "vendora-monthly-spend-" + month + "-" + reportDownloadDate() + ".xlsx"
   );
   showToast("Monthly spend Excel report downloaded.");
 }
@@ -4379,7 +4405,7 @@ async function downloadWorkspaceBackup() {
         companySettings
       };
     const backup = {
-      application: "Sourcewise",
+      application: "Vendora",
       formatVersion: 2,
       exportedAt: new Date().toISOString(),
       dataMode,
@@ -4389,7 +4415,7 @@ async function downloadWorkspaceBackup() {
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "sourcewise-workspace-backup-" + reportDownloadDate() + ".json";
+    link.download = "vendora-workspace-backup-" + reportDownloadDate() + ".json";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -4415,9 +4441,9 @@ function validateCloudWorkspaceBackup(backup) {
     "pettyCashReconciliations"
   ];
   if (!backup || typeof backup !== "object" || Array.isArray(backup)
-    || backup.application !== "Sourcewise" || backup.formatVersion !== 2
+    || !["Vendora", "Sourcewise"].includes(backup.application) || backup.formatVersion !== 2
     || backup.dataMode !== "cloud" || !backup.data || typeof backup.data !== "object") {
-    throw new Error("Choose a supported cloud backup file (Sourcewise format version 2).");
+    throw new Error("Choose a supported cloud backup file (Vendora format version 2).");
   }
   const data = backup.data;
   const contractRecords = data.contracts === undefined ? [] : data.contracts;
@@ -5869,7 +5895,7 @@ rows.addEventListener("click", (event) => {
   if (event.target.closest(".row-menu")) showToast("Open Supplier Management to view or edit this supplier.");
 });
 
-const cloudConfig = window.SOURCEWISE_CONFIG || {};
+const cloudConfig = window.VENDORA_CONFIG || window.SOURCEWISE_CONFIG || {};
 if (cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey) {
   startCloudMode(cloudConfig);
 } else {
