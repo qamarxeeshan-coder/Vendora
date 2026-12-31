@@ -280,22 +280,37 @@
     .settings-backup-card p { margin: 0; }
     .settings-backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .settings-backup-note { margin-top: 10px !important; font-size: 10px !important; }
+    .expense-category-add { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto auto; align-items: end; gap: 10px; }
+    .expense-category-table-wrap { overflow-x: auto; margin-top: 14px; }
+    .expense-category-table { width: 100%; min-width: 520px; border-collapse: collapse; text-align: left; }
+    .expense-category-table th, .expense-category-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 11px; }
+    .expense-category-table th { color: var(--muted); font-size: 10px; font-weight: 650; text-transform: uppercase; }
+    .expense-category-actions { display: flex; justify-content: flex-end; gap: 6px; }
+    .expense-category-actions .secondary-button { padding: 5px 8px; font-size: 10px; }
+    .expense-category-empty { color: var(--muted) !important; text-align: center; }
+    #expense-category-edit-dialog { width: min(520px, calc(100% - 32px)); }
+    .petty-cash-category-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .expense-categories-card { margin-top: 16px; }
     .reports-print-brand { display: flex; align-items: center; gap: 12px; }
     .reports-print-logo { width: 52px; height: 52px; object-fit: contain; }
     .reports-print-only h1 { margin: 0; }
     .reports-print-company-details { margin-top: 5px !important; }
     #direct-purchase-dialog { width: min(960px, calc(100% - 32px)); }
     #petty-cash-transaction-dialog { width: min(680px, calc(100% - 32px)); }
-    #petty-cash-reconciliation-dialog { width: min(520px, calc(100% - 32px)); }
+    #petty-cash-reconciliation-dialog { width: min(680px, calc(100% - 32px)); }
+    #undo-petty-cash-payment-dialog { width: min(540px, calc(100% - 32px)); }
+    .petty-cash-denomination-table { min-width: 360px; }
+    .petty-cash-denomination-table input { width: 100%; min-width: 74px; }
+    .petty-cash-denomination-total { font-weight: 700; text-align: right; }
     .direct-purchase-items-wrap { overflow-x: auto; }
-    .direct-purchase-item-heading, .direct-purchase-item-row { display: grid; min-width: 790px; grid-template-columns: 140px minmax(180px, 2fr) 90px 120px 120px 34px; align-items: center; gap: 8px; }
+    .direct-purchase-item-heading, .direct-purchase-item-row { display: grid; min-width: 1080px; grid-template-columns: 190px 190px minmax(200px, 2fr) 80px 110px 110px 34px; align-items: center; gap: 8px; }
     .direct-purchase-item-heading { padding: 0 0 7px; color: #849087; font-size: 9px; font-weight: 650; text-transform: uppercase; }
     .direct-purchase-item-row { margin-bottom: 8px; }
     .direct-purchase-item-row .form-input { height: 34px; }
     .po-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
     #purchase-order-dialog { width: min(900px, calc(100% - 32px)); }
     .po-items-wrap { overflow-x: auto; }
-    .po-item-heading, .po-item-row { display: grid; min-width: 710px; grid-template-columns: minmax(190px, 2fr) 95px 125px 120px 34px; align-items: center; gap: 8px; }
+    .po-item-heading, .po-item-row { display: grid; min-width: 1120px; grid-template-columns: 190px 190px minmax(200px, 2fr) 85px 120px 120px 34px; align-items: center; gap: 8px; }
     .po-item-heading { padding: 0 0 7px; color: #849087; font-size: 9px; font-weight: 650; text-transform: uppercase; }
     .po-item-row { margin-bottom: 8px; }
     .po-item-row .form-input { height: 34px; }
@@ -326,12 +341,13 @@
     .lpo-table { width: 100%; table-layout: fixed; text-align: left; white-space: normal; }
     .lpo-table th, .lpo-table td { padding: 7px 6px; border: .75pt solid #000 !important; font-size: 14px; vertical-align: top; }
     .lpo-table th { background: #e8e8e8; font-weight: 500; text-align: center; text-transform: none; letter-spacing: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-    .lpo-table th:nth-child(1) { width: 12%; }
-    .lpo-table th:nth-child(2) { width: 48%; }
-    .lpo-table th:nth-child(3) { width: 10%; }
-    .lpo-table th:nth-child(4) { width: 14%; }
-    .lpo-table th:nth-child(5) { width: 16%; }
-    .lpo-table td:nth-child(n+3) { text-align: right; }
+    .lpo-table th:nth-child(1) { width: 6%; }
+    .lpo-table th:nth-child(2) { width: 32%; }
+    .lpo-table th:nth-child(3) { width: 22%; }
+    .lpo-table th:nth-child(4) { width: 9%; }
+    .lpo-table th:nth-child(5) { width: 14%; }
+    .lpo-table th:nth-child(6) { width: 17%; }
+    .lpo-table td:nth-child(n+4) { text-align: right; }
     .lpo-table tr { break-inside: avoid; }
     .lpo-table--single-item tbody td { height: 320px; }
     .lpo-total { display: flex; justify-content: flex-end; gap: 18px; margin: 6px 0 17px; font-size: 16px; }
@@ -418,6 +434,8 @@
       .settings-fields { grid-template-columns: 1fr; }
       .settings-fields .full-width { grid-column: auto; }
       .settings-backup-card { align-items: stretch; flex-direction: column; }
+      .expense-category-add { grid-template-columns: 1fr; }
+      .petty-cash-category-fields { grid-template-columns: 1fr; gap: 0; }
       .petty-cash-summary { grid-template-columns: 1fr; }
       .po-form-grid { grid-template-columns: 1fr; }
     }
@@ -555,7 +573,7 @@
             <p class="spend-help spend-report-note">Excel includes a month/currency summary and spend details for the selected period.</p>
           </article>
           <article class="panel">
-            <div class="panel-heading"><div><h2>Spend by category</h2><p>Recorded spend grouped by category</p></div></div>
+            <div class="panel-heading"><div><h2>Spend by main category</h2><p>Recorded spend grouped by main category</p></div></div>
             <div class="category-list" id="spend-category-breakdown"></div>
           </article>
         </section>
@@ -700,11 +718,11 @@
           </div>
           <div class="table-scroll">
             <table class="direct-purchase-table">
-              <thead><tr><th>Purchase date</th><th>Supplier</th><th>Items</th><th>Categories</th><th>Invoice number</th><th>Invoice VAT</th><th>Reference</th><th>Total</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Purchase date</th><th>Supplier</th><th>Items</th><th>Main Category / Expense Line Item</th><th>Invoice number</th><th>Invoice VAT</th><th>Reference</th><th>Total</th><th>Petty cash</th><th>Actions</th></tr></thead>
               <tbody id="direct-purchase-rows"></tbody>
             </table>
           </div>
-          <div class="table-footer"><span id="direct-purchase-result-count">Showing 0 purchases</span><span>Track invoice in Actions to show the linked invoice number and VAT.</span></div>
+          <div class="table-footer"><span id="direct-purchase-result-count">Showing 0 purchases</span><span>Record a cash payment here to link the purchase to Petty Cash.</span></div>
         </section>
       </section>
 
@@ -726,7 +744,7 @@
           </div>
           <div class="table-footer"><span id="invoice-result-count">Showing 0 invoices</span><span id="invoice-outstanding-total"></span></div>
         </section>
-        <p class="invoice-page-note">Use Void to keep an invoice record while removing it from overdue and outstanding totals. Invoice tracking does not send payments or submit tax returns, and invoices are not added to spend reports.</p>
+        <p class="invoice-page-note">Use Record petty cash to pay the full invoice from the cash fund. The payment is linked to the invoice and appears in Petty Cash; reports avoid counting a linked direct purchase twice.</p>
       </section>
 
       <section class="content management-content" id="petty-cash-management" hidden>
@@ -740,16 +758,21 @@
         </div>
         <p class="petty-cash-warning" id="petty-cash-setup-note" hidden></p>
         <p class="petty-cash-warning" id="petty-cash-load-warning" hidden></p>
-        <p class="petty-cash-note">Cash expenses reduce expected cash on hand. Card and bank-transfer expenses are included in spend reports but do not change the physical cash balance. Record each expense in only one place: Petty Cash, Direct Purchases, or an included Monthly Spend total.</p>
+        <p class="petty-cash-note">Cash expenses reduce expected cash on hand. Card and bank-transfer expenses do not change the physical cash balance. For a recorded direct purchase or invoice paid in cash, use its Petty Cash action instead of recording the same expense twice.</p>
         <section class="petty-cash-summary" aria-label="Petty cash summary">
           <article class="metric"><div class="metric-top"><span>Expected cash on hand</span></div><div class="metric-value" id="petty-cash-balance">Not set</div><div class="metric-foot" id="petty-cash-fund-currency">Set an opening cash balance to begin</div></article>
           <article class="metric"><div class="metric-top"><span>Expenses this month</span></div><div class="metric-value" id="petty-cash-month-expenses">—</div><div class="metric-foot">All payment methods</div></article>
           <article class="metric"><div class="metric-top"><span>Last cash count</span></div><div class="metric-value" id="petty-cash-last-variance">Not reconciled</div><div class="metric-foot" id="petty-cash-last-reconciliation"></div></article>
         </section>
         <section class="reports-toolbar petty-cash-report-toolbar" aria-label="Petty cash report options">
-          <label class="reports-period-field" for="petty-cash-report-period">Reporting period
-            <select class="period-select" id="petty-cash-report-period"><option value="6">Last 6 months</option><option value="12">Last 12 months</option></select>
-          </label>
+          <div style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px">
+            <label class="reports-period-field" for="petty-cash-report-from">Start Date
+              <input class="period-select" id="petty-cash-report-from" type="date">
+            </label>
+            <label class="reports-period-field" for="petty-cash-report-to">End Date
+              <input class="period-select" id="petty-cash-report-to" type="date">
+            </label>
+          </div>
           <div class="reports-actions">
             <button class="primary-button" id="download-petty-cash-report" type="button">Download Petty Cash Excel</button>
           </div>
@@ -757,12 +780,12 @@
         <p class="petty-cash-note">The report includes all cash transactions and reconciliations in the selected period. Voided transactions remain listed with their status.</p>
         <section class="panel table-panel report-card" aria-label="Petty cash report">
           <div class="table-heading"><div class="table-title"><h2>Petty cash transactions</h2><p>Opening balances, top-ups, and expenses recorded during the selected period.</p></div></div>
-          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Type</th><th>Payee</th><th>Description</th><th>Category</th><th>Payment method</th><th>Currency</th><th>Amount</th><th>Status</th><th>Reference</th><th>Notes</th></tr></thead><tbody id="petty-cash-report-rows"></tbody></table></div>
+          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Type</th><th>Payee</th><th>Description</th><th>Main Category / Expense Line Item</th><th>Payment method</th><th>Currency</th><th>Amount</th><th>Status</th><th>Reference</th><th>Notes</th></tr></thead><tbody id="petty-cash-report-rows"></tbody></table></div>
           <div class="table-footer"><span id="petty-cash-report-count">Showing 0 transactions</span></div>
         </section>
         <section class="panel table-panel report-card" aria-label="Petty cash cash reconciliation report">
           <div class="table-heading"><div class="table-title"><h2>Cash reconciliations</h2><p>Expected cash compared with the recorded physical count.</p></div></div>
-          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Currency</th><th>Expected cash</th><th>Cash counted</th><th>Variance</th><th>Result</th><th>Notes</th></tr></thead><tbody id="petty-cash-report-reconciliation-rows"></tbody></table></div>
+          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Currency</th><th>Expected cash</th><th>Cash counted</th><th>Variance</th><th>Result</th><th>Denomination count</th><th>Notes</th></tr></thead><tbody id="petty-cash-report-reconciliation-rows"></tbody></table></div>
           <div class="table-footer"><span id="petty-cash-report-reconciliation-count">Showing 0 reconciliations</span></div>
         </section>
         <section class="panel table-panel report-card" aria-label="Petty cash reconciliation history">
@@ -770,13 +793,13 @@
             <div class="table-title"><h2>Cash reconciliation</h2><p>Compare the system’s expected cash with the cash you physically count.</p></div>
             <button class="secondary-button" id="reconcile-petty-cash" type="button" disabled>Count and reconcile cash</button>
           </div>
-          <div class="table-scroll"><table class="report-table"><thead><tr><th>Count date</th><th>Expected cash</th><th>Cash counted</th><th>Difference</th><th>Notes</th></tr></thead><tbody id="petty-cash-reconciliation-rows"></tbody></table></div>
+          <div class="table-scroll"><table class="report-table"><thead><tr><th>Count date</th><th>Expected cash</th><th>Cash counted</th><th>Difference</th><th>Denomination count</th><th>Notes</th></tr></thead><tbody id="petty-cash-reconciliation-rows"></tbody></table></div>
           <div class="table-footer"><span id="petty-cash-reconciliation-count">Showing 0 reconciliations</span></div>
         </section>
         <section class="panel table-panel" aria-label="Petty cash transaction register">
           <div class="table-heading"><div class="table-title"><h2>Expense and cash ledger</h2><p id="petty-cash-ledger-description">Opening balance, cash top-ups, and expenses are listed here.</p></div></div>
-          <div class="table-scroll"><table class="petty-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Paid to / details</th><th>Category</th><th>Payment method</th><th>Amount</th><th>Reference / notes</th><th>Status</th><th>Actions</th></tr></thead><tbody id="petty-cash-transaction-rows"></tbody></table></div>
-          <div class="table-footer"><span id="petty-cash-transaction-count">Showing 0 transactions</span><span>Voided entries remain visible but are excluded from spend and cash totals.</span></div>
+          <div class="table-scroll"><table class="petty-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Paid to / details</th><th>Main Category / Expense Line Item</th><th>Payment method</th><th>Amount</th><th>Reference / notes</th><th>Status</th><th>Actions</th></tr></thead><tbody id="petty-cash-transaction-rows"></tbody></table></div>
+          <div class="table-footer"><span id="petty-cash-transaction-count">Showing 0 transactions</span><span>Deleted entries are permanently removed from the ledger.</span></div>
         </section>
       </section>
 
@@ -815,6 +838,22 @@
           </div>
           <div class="settings-actions"><button class="primary-button" id="save-company-settings" type="submit">Save company settings</button></div>
         </form>
+        <section class="panel settings-card expense-categories-card" aria-labelledby="expense-categories-title">
+          <h2 id="expense-categories-title">Expense Categories</h2>
+          <p>Manage the main categories and expense line items used on Direct Purchases, Purchase Orders, and Petty Cash. Changes affect new entries; existing records are retained.</p>
+          <form id="expense-category-form" class="expense-category-add">
+            <div class="form-field"><label for="expense-main-category-input">Main Category *</label><input class="form-input" id="expense-main-category-input" name="mainCategory" list="expense-main-category-options" maxlength="100" required placeholder="Enter or choose a main category"><datalist id="expense-main-category-options"></datalist></div>
+            <div class="form-field"><label for="expense-line-item-input">Expense Line Item *</label><input class="form-input" id="expense-line-item-input" name="expenseLineItem" maxlength="100" required placeholder="Enter an expense line item"></div>
+            <button class="secondary-button" id="add-expense-category" type="submit">Add pair</button>
+          </form>
+          <div class="expense-category-table-wrap">
+            <table class="expense-category-table">
+              <thead><tr><th>Main Category</th><th>Expense Line Item</th><th>Actions</th></tr></thead>
+              <tbody id="expense-category-list"></tbody>
+            </table>
+          </div>
+          <div class="settings-actions"><button class="primary-button" id="save-expense-categories" type="button">Save category list</button></div>
+        </section>
         <section class="panel settings-card settings-backup-card" aria-labelledby="settings-backup-title">
           <div><h2 id="settings-backup-title">Workspace backup</h2><p>Download a JSON copy of your company settings and workspace records.</p><p class="settings-backup-note" id="restore-workspace-backup-note"></p></div>
           <div class="settings-backup-actions">
@@ -853,13 +892,13 @@
           <article class="metric"><div class="metric-top"><span>Purchase orders</span></div><div class="metric-value" id="report-order-count">0</div><div class="metric-foot">Orders placed in the selected period</div></article>
         </section>
         <section class="panel table-panel report-card" aria-label="Monthly spend by supplier and category">
-          <div class="table-heading"><div class="table-title"><h2>Monthly spend by supplier / category</h2><p>Includes monthly totals, direct purchases, and petty-cash expenses. Invoices are excluded to avoid double-counting.</p></div></div>
-          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Month</th><th>Supplier / payee</th><th>Category</th><th>Source</th><th>Currency</th><th>Amount</th><th>Payment method</th></tr></thead><tbody id="report-spend-rows"></tbody></table></div>
+          <div class="table-heading"><div class="table-title"><h2>Monthly spend by supplier / category</h2><p>Includes monthly totals, direct purchases, and invoice-only petty-cash payments. Linked direct purchases are counted once; invoice records are not counted separately.</p></div></div>
+          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Month</th><th>Supplier / payee</th><th>Main Category / Expense Line Item</th><th>Source</th><th>Currency</th><th>Amount</th><th>Payment method</th></tr></thead><tbody id="report-spend-rows"></tbody></table></div>
           <div class="table-footer"><span id="report-spend-count"></span></div>
         </section>
         <section class="panel table-panel report-card" aria-label="Direct purchases report">
           <div class="table-heading"><div class="table-title"><h2>Direct purchases</h2><p>Purchase details and linked invoice information.</p></div></div>
-          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th>Categories</th><th>Invoice number</th><th>Invoice VAT</th><th>Reference</th><th>Currency</th><th>Total</th></tr></thead><tbody id="report-direct-rows"></tbody></table></div>
+          <div class="table-scroll report-table-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th>Categories</th><th>Invoice number</th><th>Invoice VAT</th><th>Reference</th><th>Currency</th><th>Total</th><th>Petty cash payment</th></tr></thead><tbody id="report-direct-rows"></tbody></table></div>
           <div class="table-footer"><span id="report-direct-table-count"></span></div>
         </section>
         <section class="panel table-panel report-card" aria-label="Supplier invoices report">
@@ -909,7 +948,7 @@
       </section>
     </div>
     <table class="lpo-table">
-      <thead><tr><th>Item</th><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+      <thead><tr><th>Item</th><th>Description</th><th>Main Category / Expense Line Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
       <tbody id="lpo-item-rows"></tbody>
     </table>
     <div class="lpo-total"><span>Total</span><strong id="lpo-total"></strong></div>
@@ -928,6 +967,17 @@
     <div class="lpo-authorized">For and on behalf of<br><span id="lpo-authorized-company"></span></div>
     <div class="lpo-generated-note">This is a computer-generated document and requires NO signature</div>
   </section>
+
+  <dialog id="expense-category-edit-dialog" aria-labelledby="expense-category-edit-title">
+    <form id="expense-category-edit-form">
+      <div class="dialog-head"><h2 id="expense-category-edit-title">Edit Expense Category</h2><button class="close-button" type="button" id="close-expense-category-edit" aria-label="Close dialog">×</button></div>
+      <div class="form-body">
+        <div class="form-field"><label for="expense-category-edit-main">Main Category *</label><input class="form-input" id="expense-category-edit-main" name="mainCategory" list="expense-main-category-options" maxlength="100" required autofocus></div>
+        <div class="form-field"><label for="expense-category-edit-line-item">Expense Line Item *</label><input class="form-input" id="expense-category-edit-line-item" name="expenseLineItem" maxlength="100" required></div>
+      </div>
+      <div class="form-actions"><button class="secondary-button" type="button" id="cancel-expense-category-edit">Cancel</button><button class="primary-button" type="submit">Update pair</button></div>
+    </form>
+  </dialog>
 
   <dialog id="supplier-dialog" aria-labelledby="dialog-title">
     <form id="supplier-form">
@@ -1053,7 +1103,7 @@
         <div class="form-field">
           <label>Line items *</label>
           <div class="po-items-wrap">
-            <div class="po-item-heading" aria-hidden="true"><span>Description</span><span>Quantity</span><span>Unit price</span><span>Line total</span><span></span></div>
+            <div class="po-item-heading" aria-hidden="true"><span>Main Category</span><span>Expense Line Item</span><span>Description</span><span>Quantity</span><span>Unit price</span><span>Line total</span><span></span></div>
             <div id="purchase-order-items"></div>
           </div>
           <button class="secondary-button" type="button" id="add-purchase-order-item">＋ Add line item</button>
@@ -1077,7 +1127,7 @@
         <div class="form-field">
           <label>Line items * <span class="spend-help">Each line has its own category.</span></label>
           <div class="direct-purchase-items-wrap">
-            <div class="direct-purchase-item-heading" aria-hidden="true"><span>Category</span><span>Description</span><span>Quantity</span><span>Rate</span><span>Line total</span><span></span></div>
+            <div class="direct-purchase-item-heading" aria-hidden="true"><span>Main Category</span><span>Expense Line Item</span><span>Description</span><span>Quantity</span><span>Rate</span><span>Line total</span><span></span></div>
             <div id="direct-purchase-items"></div>
           </div>
           <button class="secondary-button" type="button" id="add-direct-purchase-item">＋ Add line item</button>
@@ -1151,6 +1201,38 @@
       <div class="form-actions"><button class="secondary-button" type="button" id="cancel-restore-workspace">Cancel</button><button class="primary-button" id="confirm-restore-workspace" type="submit" disabled>Replace cloud data</button></div>
     </form>
   </dialog>
+  <dialog id="undo-petty-cash-payment-dialog" aria-labelledby="undo-petty-cash-payment-title">
+    <form id="undo-petty-cash-payment-form">
+      <div class="dialog-head"><h2 id="undo-petty-cash-payment-title">Undo linked payment</h2><button class="close-button" type="button" id="close-undo-petty-cash-payment" aria-label="Close dialog">×</button></div>
+      <div class="form-body">
+        <input name="transactionId" type="hidden">
+        <p class="petty-cash-warning" id="undo-petty-cash-payment-summary"></p>
+        <div class="form-field" id="undo-petty-cash-invoice-status-field" hidden>
+          <label for="undo-petty-cash-invoice-status">Invoice status to restore *</label>
+          <select class="form-input" id="undo-petty-cash-invoice-status" name="invoiceStatus" required disabled>
+            <option value="">Choose the status before payment</option>
+            <option>Received</option>
+            <option>Under review</option>
+            <option>Approved</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions"><button class="secondary-button" type="button" id="cancel-undo-petty-cash-payment">Cancel</button><button class="primary-button" id="confirm-undo-petty-cash-payment" type="submit">Undo payment</button></div>
+    </form>
+  </dialog>
+  <dialog id="petty-cash-source-payment-dialog" aria-labelledby="petty-cash-source-payment-title">
+    <form id="petty-cash-source-payment-form">
+      <div class="dialog-head"><h2 id="petty-cash-source-payment-title">Record petty cash payment</h2><button class="close-button" type="button" id="close-petty-cash-source-payment" aria-label="Close dialog">×</button></div>
+      <div class="form-body">
+        <input name="sourceType" type="hidden">
+        <input name="sourceId" type="hidden">
+        <p class="petty-cash-note" id="petty-cash-source-payment-summary">This records the full amount as a cash expense and marks the invoice paid. Partial payments are not supported.</p>
+        <div class="form-field" id="petty-cash-source-payment-date-field"><label for="petty-cash-source-payment-date">Payment date *</label><input class="form-input" id="petty-cash-source-payment-date" name="paymentDate" type="date" required></div>
+        <div class="form-field"><label>Payment amount</label><div class="petty-cash-preview" id="petty-cash-source-payment-amount"></div></div>
+      </div>
+      <div class="form-actions"><button class="secondary-button" type="button" id="cancel-petty-cash-source-payment">Cancel</button><button class="primary-button" type="submit" id="save-petty-cash-source-payment">Record payment</button></div>
+    </form>
+  </dialog>
   <dialog id="petty-cash-transaction-dialog" aria-labelledby="petty-cash-transaction-title">
     <form id="petty-cash-transaction-form">
       <div class="dialog-head"><h2 id="petty-cash-transaction-title">Record petty cash transaction</h2><button class="close-button" type="button" id="close-petty-cash-transaction" aria-label="Close dialog">×</button></div>
@@ -1164,7 +1246,10 @@
         <div id="petty-cash-expense-fields" hidden>
           <div class="form-field"><label for="petty-cash-supplier">Link to supplier (optional)</label><select class="form-input" id="petty-cash-supplier" name="supplierId"></select></div>
           <div class="form-field"><label for="petty-cash-payee">Paid to / payee *</label><input class="form-input" id="petty-cash-payee" name="payee" maxlength="100" placeholder="Store, person, or company"></div>
-          <div class="form-field"><label for="petty-cash-category">Expense category *</label><input class="form-input" id="petty-cash-category" name="category" maxlength="100" placeholder="For example, taxi or office supplies"></div>
+          <div class="petty-cash-category-fields">
+            <div class="form-field"><label for="petty-cash-main-category">Main Category *</label><select class="form-input" id="petty-cash-main-category" name="mainCategory" required></select></div>
+            <div class="form-field"><label for="petty-cash-category">Expense Line Item *</label><select class="form-input" id="petty-cash-category" name="category" required></select></div>
+          </div>
           <div class="form-field"><label for="petty-cash-description">Description *</label><input class="form-input" id="petty-cash-description" name="description" maxlength="200" placeholder="What was this expense for?"></div>
           <div class="form-field"><label for="petty-cash-payment-method">Payment method *</label><select class="form-input" id="petty-cash-payment-method" name="paymentMethod"><option>Cash</option><option>Card</option><option>Bank transfer</option></select></div>
           <div class="form-field" id="petty-cash-expense-currency-field" hidden><label for="petty-cash-expense-currency">Expense currency *</label><select class="form-input" id="petty-cash-expense-currency" name="expenseCurrency"><option>AED</option><option>QAR</option><option>USD</option><option>EUR</option><option>GBP</option><option>SAR</option><option>INR</option></select></div>
@@ -1181,6 +1266,16 @@
       <div class="form-body">
         <p class="petty-cash-note">Count the physical cash in your fund. Card and bank-transfer expenses are not included in this cash comparison.</p>
         <div class="form-field"><label for="petty-cash-reconciliation-date">Count date *</label><input class="form-input" id="petty-cash-reconciliation-date" name="reconciliationDate" type="date" required></div>
+        <section id="petty-cash-denomination-fields" hidden>
+          <p class="petty-cash-note">Enter the quantity of each AED note and coin. Leave unused denominations blank; the physical cash total is calculated automatically.</p>
+          <div class="table-scroll">
+            <table class="report-table petty-cash-denomination-table">
+              <thead><tr><th>Currency denomination (AED)</th><th>Quantity</th><th>Total</th></tr></thead>
+              <tbody id="petty-cash-denomination-rows"></tbody>
+              <tfoot><tr><th colspan="2">Total</th><td class="petty-cash-denomination-total" id="petty-cash-denomination-total">AED 0.00</td></tr></tfoot>
+            </table>
+          </div>
+        </section>
         <div class="form-field"><label for="petty-cash-counted-amount">Physical cash counted *</label><input class="form-input" id="petty-cash-counted-amount" name="countedAmount" type="number" min="0" max="999999999999.99" step="0.01" inputmode="decimal" required></div>
         <div class="petty-cash-preview" id="petty-cash-reconciliation-preview">Enter the amount you counted to see the difference.</div>
         <div class="form-field"><label for="petty-cash-reconciliation-notes">Notes</label><textarea class="form-input form-textarea" id="petty-cash-reconciliation-notes" name="notes" maxlength="1000" placeholder="Optional notes about the cash count"></textarea></div>
@@ -1203,6 +1298,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261228-lpo-template-4"></script>
+  <script src="app.js?v=20261231-petty-cash-undo-1"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@ const pettyCashReconciliationRows = document.getElementById("petty-cash-reconcil
 const resultCount = document.getElementById("result-count");
 const managementResultCount = document.getElementById("management-result-count");
 const dialog = document.getElementById("supplier-dialog");
+const expenseCategoryEditDialog = document.getElementById("expense-category-edit-dialog");
 const profileDialog = document.getElementById("profile-dialog");
 const accountDialog = document.getElementById("account-dialog");
 const helpDialog = document.getElementById("help-dialog");
@@ -43,6 +44,49 @@ const pettyCashStorageKey = "vendora-petty-cash-transactions";
 const pettyCashReconciliationStorageKey = "vendora-petty-cash-reconciliations";
 const contractStatuses = ["Draft", "Active", "Completed", "Terminated"];
 const companySettingsStorageKey = "vendora-company-settings";
+const defaultExpenseCategoryMappings = [
+  { mainCategory: "Repairs & Maintenance (Facility & Machinery)", expenseLineItem: "AC Maintenance" },
+  { mainCategory: "Staff & Payroll", expenseLineItem: "Accommodation Expense" },
+  { mainCategory: "Staff & Payroll", expenseLineItem: "Advance Salary" },
+  { mainCategory: "Repairs & Maintenance (Facility & Machinery)", expenseLineItem: "Building Maintenance" },
+  { mainCategory: "Fleet, Fuel & Vehicle Expenses", expenseLineItem: "Car Maintenance" },
+  { mainCategory: "Food & Staff Welfare", expenseLineItem: "Food - Office" },
+  { mainCategory: "Food & Staff Welfare", expenseLineItem: "Food - Outside Visit / Delivery" },
+  { mainCategory: "Food & Staff Welfare", expenseLineItem: "Food - Production Team" },
+  { mainCategory: "Fleet, Fuel & Vehicle Expenses", expenseLineItem: "Fuel - Honda HRV" },
+  { mainCategory: "Fleet, Fuel & Vehicle Expenses", expenseLineItem: "Fuel - Lite Ace" },
+  { mainCategory: "Fleet, Fuel & Vehicle Expenses", expenseLineItem: "Fuel - Nissan Sunny" },
+  { mainCategory: "Fleet, Fuel & Vehicle Expenses", expenseLineItem: "Fleet Expense" },
+  { mainCategory: "Repairs & Maintenance (Facility & Machinery)", expenseLineItem: "Machine Maintenance" },
+  { mainCategory: "Miscellaneous", expenseLineItem: "Misc." },
+  { mainCategory: "Office & Admin Expenses", expenseLineItem: "Mobile Account Recharge." },
+  { mainCategory: "Food & Staff Welfare", expenseLineItem: "Office Groceries" },
+  { mainCategory: "Delivery & Logistics", expenseLineItem: "Offline Delivery Charges" },
+  { mainCategory: "Delivery & Logistics", expenseLineItem: "Online Delivery Charges" },
+  { mainCategory: "Fleet, Fuel & Vehicle Expenses", expenseLineItem: "Parking Expense" },
+  { mainCategory: "Office & Admin Expenses", expenseLineItem: "Purchase - Computer Accessories" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Crystal Sheet / Items" },
+  { mainCategory: "Repairs & Maintenance (Facility & Machinery)", expenseLineItem: "Purchase - Machine Equip." },
+  { mainCategory: "Repairs & Maintenance (Facility & Machinery)", expenseLineItem: "Purchase - Machine Maintenance" },
+  { mainCategory: "Outsourced Production & Fabrication", expenseLineItem: "Purchase - Metal Cutting / Etching / Plating" },
+  { mainCategory: "Outsourced Production & Fabrication", expenseLineItem: "Purchase - Branding / Etching / Engraving" },
+  { mainCategory: "Office & Admin Expenses", expenseLineItem: "Purchase - Office Equip." },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Packing Material" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Printing Press Items" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Production Material" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Promotional Items" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Raw Material - Glass" },
+  { mainCategory: "Office & Admin Expenses", expenseLineItem: "Purchase - Stationary" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - UV Machine Ink" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Velvet Box" },
+  { mainCategory: "Production & Raw Materials", expenseLineItem: "Purchase - Wooden Item / Box / Base" },
+  { mainCategory: "Refundable Deposits", expenseLineItem: "Sample Deposit - Promotional Items" },
+  { mainCategory: "Refundable Deposits", expenseLineItem: "Sample Deposit" },
+  { mainCategory: "Travel", expenseLineItem: "Travel Expense" },
+  { mainCategory: "Travel", expenseLineItem: "Air Travel Expense" },
+  { mainCategory: "Outsourced Production & Fabrication", expenseLineItem: "Water Jet Cutting Charges" },
+  { mainCategory: "Staff & Payroll", expenseLineItem: "Full & Final Settlement" }
+];
 
 function migrateLegacyLocalStorageKeys() {
   try {
@@ -76,7 +120,9 @@ const defaultCompanySettings = {
   website: "",
   address: "",
   vatTrn: "",
-  logoDataUrl: ""
+  logoDataUrl: "",
+  expenseCategoryMappings: defaultExpenseCategoryMappings.map((mapping) => ({ ...mapping })),
+  expenseCategoryMappingsSeedVersion: 2
 };
 let suppliers = [];
 let monthlySpendEntries = [];
@@ -87,6 +133,8 @@ let invoices = [];
 let pettyCashTransactions = [];
 let pettyCashReconciliations = [];
 let companySettings = { ...defaultCompanySettings };
+let expenseCategoryMappingsDraft = [];
+let editingExpenseCategoryMappingIndex = null;
 let companyLogoDraftDataUrl;
 let pendingWorkspaceBackup = null;
 let selectedSupplierId = null;
@@ -96,6 +144,7 @@ let editingPurchaseOrderId = null;
 let editingDirectPurchaseId = null;
 let editingInvoiceId = null;
 let editingPettyCashTransactionId = null;
+let pendingPettyCashPaymentUndoId = null;
 let toastTimeout;
 let dataMode = "local";
 let currentRole = "manager";
@@ -190,6 +239,7 @@ const purchaseOrderStatuses = [
 const invoiceStatuses = ["Received", "Under review", "Approved", "Paid", "Disputed", "Voided"];
 const pettyCashTypes = ["opening_balance", "cash_top_up", "expense"];
 const pettyCashPaymentMethods = ["Cash", "Card", "Bank transfer"];
+const pettyCashAedDenominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1, 0.5, 0.25];
 
 function localDateValue(date) {
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0")
@@ -222,12 +272,23 @@ function normalizePurchaseOrder(value) {
     const quantity = Number(item.quantity);
     const unitPrice = Number(item.unitPrice !== undefined ? item.unitPrice : item.unit_price);
     const description = String(item.description || "").trim();
-    if (!description || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+    const category = String(item.expenseLineItem || item.expense_line_item || item.category || "").trim();
+    const categoryMapping = mappingForExistingCategory(
+      item.mainCategory || item.main_category,
+      category
+    );
+    const mainCategory = categoryMapping ? categoryMapping.mainCategory : "";
+    if (!description || category.length > 100
+      || (category && (!mainCategory || mainCategory.length > 100))
+      || !Number.isFinite(quantity)
+      || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
       throw new Error("A purchase order contains an invalid line item.");
     }
     return {
       id: String(item.id || makeLocalId()),
+      mainCategory,
       description,
+      category,
       quantity,
       unitPrice,
       lineTotal: purchaseOrderItemTotal({ quantity, unitPrice })
@@ -340,8 +401,18 @@ function normalizePettyCashTransaction(value) {
   const currency = String(value.currency || "AED").toUpperCase();
   const paymentMethod = String(value.paymentMethod || value.payment_method || "Cash");
   const supplierId = String(value.supplierId || value.supplier_id || "");
+  const sourceInvoiceId = String(value.sourceInvoiceId || value.source_invoice_id || "");
+  const sourceDirectPurchaseId = String(value.sourceDirectPurchaseId || value.source_direct_purchase_id || "");
+  const sourceInvoicePreviousStatus = String(
+    value.sourceInvoicePreviousStatus || value.source_invoice_previous_status || ""
+  );
   const payee = String(value.payee || "").trim();
-  const category = String(value.category || "").trim();
+  const category = String(value.expenseLineItem || value.expense_line_item || value.category || "").trim();
+  const categoryMapping = mappingForExistingCategory(
+    value.mainCategory || value.main_category,
+    category
+  );
+  const mainCategory = categoryMapping ? categoryMapping.mainCategory : "";
   const description = String(value.description || "").trim();
   const reference = String(value.reference || "").trim();
   const notes = String(value.notes || "").trim();
@@ -351,12 +422,17 @@ function normalizePettyCashTransaction(value) {
     || !Number.isFinite(amount) || amount < 0 || amount > 999999999999.99
     || !/^[A-Z]{3}$/.test(currency) || !pettyCashPaymentMethods.includes(paymentMethod)
     || !["Active", "Voided"].includes(status)
-    || payee.length > 100 || category.length > 100 || description.length > 200
+    || payee.length > 100 || category.length > 100 || mainCategory.length > 100
+    || description.length > 200
     || reference.length > 100 || notes.length > 1000
     || (status === "Voided" && !voidedAt) || (status === "Active" && voidedAt)
     || (type === "opening_balance" && (paymentMethod !== "Cash" || amount < 0))
     || (type === "cash_top_up" && (paymentMethod !== "Cash" || amount <= 0))
-    || (type === "expense" && (amount <= 0 || !payee || !category || !description))) {
+    || (type === "expense" && (amount <= 0 || !payee || !mainCategory || !category || !description))
+    || (sourceInvoicePreviousStatus
+      && (!sourceInvoiceId || !["Received", "Under review", "Approved"].includes(sourceInvoicePreviousStatus)))
+    || ((sourceInvoiceId || sourceDirectPurchaseId)
+      && (type !== "expense" || paymentMethod !== "Cash"))) {
     throw new Error("A petty cash transaction contains invalid details.");
   }
   return {
@@ -367,7 +443,11 @@ function normalizePettyCashTransaction(value) {
     currency,
     paymentMethod,
     supplierId,
+    sourceInvoiceId,
+    sourceDirectPurchaseId,
+    sourceInvoicePreviousStatus,
     payee,
+    mainCategory,
     category,
     description,
     reference,
@@ -380,6 +460,27 @@ function normalizePettyCashTransaction(value) {
 
 function normalizeCompanySettings(value) {
   if (!value || typeof value !== "object") throw new Error("Company settings have an invalid format.");
+  const savedMappings = value.expenseCategoryMappings !== undefined
+    ? value.expenseCategoryMappings
+    : value.expense_category_mappings;
+  const legacyCategories = value.expenseCategories !== undefined
+    ? value.expenseCategories
+    : value.expense_categories;
+  const savedSeedVersion = Number(
+    value.expenseCategoryMappingsSeedVersion || value.expense_category_mappings_seed_version || 0
+  );
+  let expenseCategoryMappings = savedMappings !== undefined
+    ? normalizeExpenseCategoryMappings(savedMappings)
+    : mergeExpenseCategoryMappings(
+      defaultExpenseCategoryMappings,
+      legacyExpenseCategoryMappings(legacyCategories)
+    );
+  if (!Number.isInteger(savedSeedVersion) || savedSeedVersion < 2) {
+    expenseCategoryMappings = mergeExpenseCategoryMappings(
+      defaultExpenseCategoryMappings,
+      expenseCategoryMappings
+    );
+  }
   const settings = {
     companyName: String(value.companyName || value.company_name || "").trim(),
     contactEmail: String(value.contactEmail || value.contact_email || "").trim(),
@@ -387,7 +488,9 @@ function normalizeCompanySettings(value) {
     website: String(value.website || "").trim(),
     address: String(value.address || "").trim(),
     vatTrn: String(value.vatTrn || value.vat_trn || "").trim(),
-    logoDataUrl: String(value.logoDataUrl || value.logo_data_url || "")
+    logoDataUrl: String(value.logoDataUrl || value.logo_data_url || ""),
+    expenseCategoryMappings,
+    expenseCategoryMappingsSeedVersion: 2
   };
   if (!settings.companyName || settings.companyName.length > 100
     || settings.contactEmail.length > 254
@@ -403,6 +506,100 @@ function normalizeCompanySettings(value) {
   return settings;
 }
 
+function normalizeExpenseCategories(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 100) {
+    throw new Error("Expense categories must be a list of up to 100 entries.");
+  }
+  const categories = [];
+  const seen = new Set();
+  value.forEach((entry) => {
+    const category = String(entry || "").trim();
+    if (!category || category.length > 100) {
+      throw new Error("Each expense category must contain 1 to 100 characters.");
+    }
+    const key = category.toLocaleLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      categories.push(category);
+    }
+  });
+  return categories;
+}
+
+function normalizeExpenseCategoryMappings(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 500) {
+    throw new Error("Expense categories must be a list of up to 500 category and line-item pairs.");
+  }
+  const mappings = [];
+  const seen = new Set();
+  value.forEach((entry) => {
+    const isLegacyCategory = typeof entry === "string";
+    const mainCategory = String(isLegacyCategory
+      ? entry
+      : entry && (entry.mainCategory || entry.main_category) || "").trim();
+    const expenseLineItem = String(isLegacyCategory
+      ? entry
+      : entry && (entry.expenseLineItem || entry.expense_line_item || entry.category) || "").trim();
+    if (!mainCategory || mainCategory.length > 100
+      || !expenseLineItem || expenseLineItem.length > 100) {
+      throw new Error("Each expense category and line item must contain 1 to 100 characters.");
+    }
+    const canonicalMainCategory = mappings.find((mapping) =>
+      mapping.mainCategory.toLocaleLowerCase() === mainCategory.toLocaleLowerCase()
+    );
+    const savedMainCategory = canonicalMainCategory ? canonicalMainCategory.mainCategory : mainCategory;
+    const key = savedMainCategory.toLocaleLowerCase() + "\u0000" + expenseLineItem.toLocaleLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      mappings.push({ mainCategory: savedMainCategory, expenseLineItem });
+    }
+  });
+  return mappings;
+}
+
+function legacyExpenseCategoryMappings(value) {
+  return normalizeExpenseCategories(value).filter((category) =>
+    category.toLocaleLowerCase() !== "test"
+  ).map((category) =>
+    defaultExpenseCategoryMappings.find((mapping) =>
+      mapping.expenseLineItem.toLocaleLowerCase() === category.toLocaleLowerCase()
+    ) || { mainCategory: category, expenseLineItem: category }
+  );
+}
+
+function mergeExpenseCategoryMappings() {
+  return normalizeExpenseCategoryMappings(Array.from(arguments).flat());
+}
+
+function mappingForExistingCategory(mainCategory, expenseLineItem) {
+  const normalizedMainCategory = String(mainCategory || "").trim();
+  const normalizedLineItem = String(expenseLineItem || "").trim();
+  if (!normalizedLineItem) return null;
+  return {
+    mainCategory: normalizedMainCategory || (defaultExpenseCategoryMappings.find((mapping) =>
+      mapping.expenseLineItem.toLocaleLowerCase() === normalizedLineItem.toLocaleLowerCase()
+    ) || {}).mainCategory || normalizedLineItem,
+    expenseLineItem: normalizedLineItem
+  };
+}
+
+function existingExpenseCategoryMappings() {
+  return mergeExpenseCategoryMappings(
+    defaultExpenseCategoryMappings,
+    directPurchases.flatMap((purchase) => purchase.items.map((item) =>
+      mappingForExistingCategory(item.mainCategory, item.category)
+    )).filter(Boolean),
+    pettyCashTransactions.map((transaction) =>
+      mappingForExistingCategory(transaction.mainCategory, transaction.category)
+    ).filter(Boolean),
+    purchaseOrders.flatMap((order) => order.items.map((item) =>
+      mappingForExistingCategory(item.mainCategory, item.category)
+    )).filter(Boolean)
+  );
+}
+
 function normalizePettyCashReconciliation(value) {
   if (!value || typeof value !== "object") throw new Error("A cash reconciliation has an invalid format.");
   const reconciliationDate = String(value.reconciliationDate || value.reconciliation_date || "");
@@ -411,10 +608,36 @@ function normalizePettyCashReconciliation(value) {
   const variance = roundMoney(Number(value.variance));
   const currency = String(value.currency || "AED").toUpperCase();
   const notes = String(value.notes || "").trim();
+  const sourceDenominationCounts = value.denominationCounts !== undefined
+    ? value.denominationCounts
+    : value.denomination_counts || [];
+  if (!Array.isArray(sourceDenominationCounts)) {
+    throw new Error("A cash reconciliation has an invalid denomination breakdown.");
+  }
+  const denominationCounts = sourceDenominationCounts.map((entry) => ({
+    denomination: Number(entry && entry.denomination),
+    quantity: Number(entry && entry.quantity)
+  }));
+  const denominationSet = new Set();
+  let denominationTotalCents = 0;
+  for (const entry of denominationCounts) {
+    if (!pettyCashAedDenominations.includes(entry.denomination)
+      || !Number.isSafeInteger(entry.quantity) || entry.quantity < 0
+      || denominationSet.has(entry.denomination)) {
+      throw new Error("A cash reconciliation has an invalid denomination breakdown.");
+    }
+    denominationSet.add(entry.denomination);
+    denominationTotalCents += Math.round(entry.denomination * 100) * entry.quantity;
+  }
   if (!isValidDateOnly(reconciliationDate) || !Number.isFinite(expectedCash)
     || !Number.isFinite(countedCash) || countedCash < 0 || !Number.isFinite(variance)
     || roundMoney(countedCash - expectedCash) !== variance
-    || !/^[A-Z]{3}$/.test(currency) || notes.length > 1000) {
+    || !/^[A-Z]{3}$/.test(currency) || notes.length > 1000
+    || (denominationCounts.length > 0
+      && (currency !== "AED" || denominationCounts.length !== pettyCashAedDenominations.length
+        || denominationSet.size !== pettyCashAedDenominations.length
+        || !Number.isSafeInteger(denominationTotalCents)
+        || denominationTotalCents !== Math.round(countedCash * 100)))) {
     throw new Error("A cash reconciliation contains invalid details.");
   }
   return {
@@ -424,6 +647,7 @@ function normalizePettyCashReconciliation(value) {
     countedCash,
     variance,
     currency,
+    denominationCounts,
     notes,
     createdAt: String(value.createdAt || value.created_at || "")
   };
@@ -451,6 +675,26 @@ function supplierAnnualSpend(supplier) {
   return formatSpendTotals(entries, supplier.currency);
 }
 
+function pettyCashPaymentForInvoice(invoice) {
+  return invoice
+    ? pettyCashTransactions.find((transaction) =>
+      transaction.status === "Active" && transaction.sourceInvoiceId === invoice.id
+    ) || null
+    : null;
+}
+
+function pettyCashPaymentForDirectPurchase(purchase) {
+  return purchase
+    ? pettyCashTransactions.find((transaction) =>
+      transaction.status === "Active" && transaction.sourceDirectPurchaseId === purchase.id
+    ) || null
+    : null;
+}
+
+function invoiceCanBePaidFromPettyCash(invoice) {
+  return Boolean(invoice && ["Received", "Under review", "Approved"].includes(invoice.status));
+}
+
 function allSpendEntries() {
   return monthlySpendEntries.concat(directPurchases.flatMap((purchase) =>
     purchase.items.map((item) => ({
@@ -458,16 +702,18 @@ function allSpendEntries() {
       month: purchase.purchaseDate.slice(0, 7),
       amount: item.lineTotal,
       currency: purchase.currency,
-      category: item.category
+      category: item.mainCategory || item.category,
+      paymentMethod: pettyCashPaymentForDirectPurchase(purchase) ? "Cash · Petty Cash" : ""
     }))
   )).concat(pettyCashTransactions.filter((transaction) =>
     transaction.type === "expense" && transaction.status === "Active"
+      && !transaction.sourceDirectPurchaseId
   ).map((transaction) => ({
     supplierId: transaction.supplierId,
     month: transaction.transactionDate.slice(0, 7),
     amount: transaction.amount,
     currency: transaction.currency,
-    category: transaction.category,
+    category: transaction.mainCategory || transaction.category,
     source: "Petty cash",
     paymentMethod: transaction.paymentMethod
   })));
@@ -771,6 +1017,7 @@ function normalizeDirectPurchase(value) {
   if (!Array.isArray(sourceItems) || sourceItems.length === 0) {
     sourceItems = value.category || value.description || value.amount !== undefined
       ? [{
+        mainCategory: value.mainCategory || value.main_category,
         category: value.category,
         description: value.description,
         quantity: 1,
@@ -783,6 +1030,10 @@ function normalizeDirectPurchase(value) {
   }
   const items = sourceItems.map((item) => {
     const category = String(item.category || "").trim();
+    const categoryMapping = mappingForExistingCategory(
+      item.mainCategory || item.main_category,
+      item.expenseLineItem || item.expense_line_item || category
+    );
     const description = String(item.description || "").trim();
     const quantity = Number(item.quantity);
     const unitPrice = Number(item.unitPrice !== undefined ? item.unitPrice : item.unit_price);
@@ -793,7 +1044,8 @@ function normalizeDirectPurchase(value) {
     }
     return {
       id: String(item.id || makeLocalId()),
-      category,
+      mainCategory: categoryMapping ? categoryMapping.mainCategory : "",
+      category: categoryMapping ? categoryMapping.expenseLineItem : category,
       description,
       quantity,
       unitPrice,
@@ -808,6 +1060,7 @@ function normalizeDirectPurchase(value) {
     id: String(value.id || makeLocalId()),
     supplierId,
     purchaseDate,
+    mainCategory: items[0].mainCategory,
     category: items[0].category,
     description: items[0].description,
     amount: totalAmount,
@@ -975,8 +1228,12 @@ async function persistMonthlySpend(entry) {
 
 async function persistDirectPurchase(purchase) {
   const normalized = normalizeDirectPurchase(purchase);
+  const existingPurchase = directPurchases.find((item) => item.id === normalized.id);
+  if (existingPurchase && pettyCashPaymentForDirectPurchase(existingPurchase)) {
+    throw new Error("A direct purchase linked to petty cash cannot be edited.");
+  }
   if (dataMode === "local") {
-    const existing = directPurchases.find((item) => item.id === normalized.id);
+    const existing = existingPurchase;
     const saved = {
       ...normalized,
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
@@ -1005,6 +1262,7 @@ async function persistDirectPurchase(purchase) {
     p_reference: normalized.reference,
     p_notes: normalized.notes,
     p_items: normalized.items.map((item) => ({
+      main_category: item.mainCategory,
       category: item.category,
       description: item.description,
       quantity: item.quantity,
@@ -1032,6 +1290,9 @@ async function persistDirectPurchase(purchase) {
 
 async function deleteDirectPurchase(purchase) {
   if (!canManageSuppliers()) throw new Error("Only workspace managers can delete direct purchases.");
+  if (pettyCashPaymentForDirectPurchase(purchase)) {
+    throw new Error("A direct purchase linked to petty cash cannot be deleted.");
+  }
   const linkedInvoice = invoices.some((invoice) => invoice.directPurchaseId === purchase.id);
   const message = linkedInvoice
     ? "Delete this direct purchase? Its linked invoice will remain in Invoices but will no longer be linked. This cannot be undone."
@@ -1155,7 +1416,22 @@ function loadLocalPettyCashReconciliations() {
 function loadLocalCompanySettings() {
   try {
     const saved = localStorage.getItem(companySettingsStorageKey);
-    return saved === null ? { ...defaultCompanySettings } : normalizeCompanySettings(JSON.parse(saved));
+    if (saved === null) {
+      return {
+        ...defaultCompanySettings,
+        expenseCategoryMappings: existingExpenseCategoryMappings()
+      };
+    }
+    const parsed = JSON.parse(saved);
+    const normalized = normalizeCompanySettings(parsed);
+    if (!Object.prototype.hasOwnProperty.call(parsed, "expenseCategoryMappings")
+      && !Object.prototype.hasOwnProperty.call(parsed, "expense_category_mappings")) {
+      normalized.expenseCategoryMappings = mergeExpenseCategoryMappings(
+        normalized.expenseCategoryMappings,
+        existingExpenseCategoryMappings()
+      );
+    }
+    return normalized;
   } catch (error) {
     console.error("Could not load company settings.", error);
     showToast("Company settings could not be loaded. Check this browser's saved data.");
@@ -1177,10 +1453,12 @@ async function refreshCloudCompanySettings() {
   try {
     companySettings = await loadCloudCompanySettings();
     applyCompanyBranding();
+    renderCompanySettings();
   } catch (error) {
     console.error("Could not load company settings from the shared database.", error);
     companySettings = { ...defaultCompanySettings };
     applyCompanyBranding();
+    renderCompanySettings();
     showToast("Company settings could not load. Ask an administrator to run the updated Supabase SQL, then refresh.");
   }
 }
@@ -1208,6 +1486,26 @@ async function persistCompanySettings(value) {
   });
   if (error) throw error;
   return normalized;
+}
+
+async function persistExpenseCategoryMappings(value) {
+  if (!canManageSuppliers()) throw new Error("Only workspace managers and admins can manage expense categories.");
+  const expenseCategoryMappings = normalizeExpenseCategoryMappings(value);
+  if (dataMode === "local") {
+    const updated = { ...companySettings, expenseCategoryMappings };
+    try {
+      localStorage.setItem(companySettingsStorageKey, JSON.stringify(updated));
+    } catch (error) {
+      console.error("Could not save expense categories in this browser.", error);
+      throw error;
+    }
+    return updated;
+  }
+  const { error } = await supabaseClient.rpc("save_expense_category_mappings", {
+    p_mappings: expenseCategoryMappings
+  });
+  if (error) throw error;
+  return { ...companySettings, expenseCategoryMappings };
 }
 
 function applyCompanyBranding() {
@@ -1259,6 +1557,16 @@ function renderCompanySettings() {
   form.querySelectorAll("input, textarea, button").forEach((control) => {
     control.disabled = !canEdit;
   });
+  expenseCategoryMappingsDraft = companySettings.expenseCategoryMappings.map((mapping) => ({ ...mapping }));
+  if (expenseCategoryEditDialog.open) expenseCategoryEditDialog.close();
+  editingExpenseCategoryMappingIndex = null;
+  document.getElementById("expense-main-category-input").value = "";
+  document.getElementById("expense-line-item-input").value = "";
+  document.getElementById("expense-main-category-input").disabled = !canEdit;
+  document.getElementById("expense-line-item-input").disabled = !canEdit;
+  document.getElementById("add-expense-category").disabled = !canEdit;
+  document.getElementById("save-expense-categories").disabled = !canEdit;
+  renderExpenseCategories();
   document.getElementById("company-settings-readonly").hidden = canEdit;
   const canRestore = canRestoreCloudWorkspace();
   document.getElementById("restore-workspace-backup").disabled = !canRestore;
@@ -1267,6 +1575,136 @@ function renderCompanySettings() {
     : canRestore
       ? "Restoring replaces all shared records. Download a fresh backup before continuing."
       : "Only a workspace administrator can restore a shared cloud backup.";
+}
+
+function renderExpenseCategories() {
+  const list = document.getElementById("expense-category-list");
+  list.replaceChildren();
+  document.getElementById("save-expense-categories").disabled =
+    !canManageSuppliers() || expenseCategoryMappingsMatchSaved();
+  const mainCategoryOptions = document.getElementById("expense-main-category-options");
+  mainCategoryOptions.replaceChildren();
+  Array.from(new Set(expenseCategoryMappingsDraft.map((mapping) => mapping.mainCategory)))
+    .sort((left, right) => left.localeCompare(right))
+    .forEach((mainCategory) => mainCategoryOptions.appendChild(new Option(mainCategory, mainCategory)));
+  if (expenseCategoryMappingsDraft.length === 0) {
+    const empty = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.className = "expense-category-empty";
+    cell.colSpan = 3;
+    cell.textContent = "No categories yet. Add a main category and an expense line item.";
+    empty.appendChild(cell);
+    list.appendChild(empty);
+    return;
+  }
+  expenseCategoryMappingsDraft.forEach((mapping, index) => {
+    const row = document.createElement("tr");
+    const mainCategoryCell = document.createElement("td");
+    mainCategoryCell.textContent = mapping.mainCategory;
+    const lineItemCell = document.createElement("td");
+    lineItemCell.textContent = mapping.expenseLineItem;
+    const actionsCell = document.createElement("td");
+    actionsCell.className = "expense-category-actions";
+    const edit = document.createElement("button");
+    edit.className = "secondary-button";
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.dataset.editExpenseCategoryMapping = String(index);
+    edit.disabled = !canManageSuppliers();
+    edit.setAttribute("aria-label", "Edit " + mapping.mainCategory + " / " + mapping.expenseLineItem);
+    const remove = document.createElement("button");
+    remove.className = "secondary-button danger-button";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.dataset.removeExpenseCategoryMapping = String(index);
+    remove.disabled = !canManageSuppliers();
+    remove.setAttribute("aria-label", "Remove " + mapping.mainCategory + " / " + mapping.expenseLineItem);
+    actionsCell.append(edit, remove);
+    row.append(mainCategoryCell, lineItemCell, actionsCell);
+    list.appendChild(row);
+  });
+}
+
+function expenseCategoryMappingsMatchSaved() {
+  return JSON.stringify(expenseCategoryMappingsDraft) === JSON.stringify(companySettings.expenseCategoryMappings);
+}
+
+function expenseCategoryLabel(mainCategory, expenseLineItem) {
+  const main = String(mainCategory || "").trim();
+  const lineItem = String(expenseLineItem || "").trim();
+  if (!main) return lineItem || "—";
+  return lineItem && main.toLocaleLowerCase() !== lineItem.toLocaleLowerCase()
+    ? main + " / " + lineItem
+    : main;
+}
+
+function populateExpenseLineItemSelect(mainSelect, lineSelect, selectedLineItem = "") {
+  const mainCategory = mainSelect.value;
+  const lineItems = companySettings.expenseCategoryMappings
+    .filter((mapping) => mapping.mainCategory.toLocaleLowerCase() === mainCategory.toLocaleLowerCase())
+    .map((mapping) => mapping.expenseLineItem);
+  lineSelect.replaceChildren(new Option(
+    lineItems.length ? "Select an expense line item" : "Select a main category first",
+    ""
+  ));
+  lineItems.forEach((lineItem) => lineSelect.add(new Option(lineItem, lineItem)));
+  const matchingLineItem = lineItems.find((lineItem) =>
+    lineItem.toLocaleLowerCase() === selectedLineItem.toLocaleLowerCase()
+  );
+  if (selectedLineItem && !matchingLineItem) {
+    lineSelect.add(new Option(selectedLineItem + " (existing)", selectedLineItem));
+  }
+  lineSelect.value = matchingLineItem || selectedLineItem || "";
+  lineSelect.disabled = !mainCategory;
+}
+
+function populateExpenseCategorySelects(mainSelect, lineSelect, selectedMainCategory = "", selectedLineItem = "") {
+  const mappings = companySettings.expenseCategoryMappings;
+  const mainCategories = Array.from(new Set(mappings.map((mapping) => mapping.mainCategory)));
+  mainSelect.replaceChildren(new Option(
+    mainCategories.length ? "Select a main category" : "Add categories in Settings",
+    ""
+  ));
+  mainCategories.forEach((mainCategory) => mainSelect.add(new Option(mainCategory, mainCategory)));
+  const matchingMainCategory = mainCategories.find((mainCategory) =>
+    mainCategory.toLocaleLowerCase() === selectedMainCategory.toLocaleLowerCase()
+  );
+  if (selectedMainCategory && !matchingMainCategory) {
+    mainSelect.add(new Option(selectedMainCategory + " (existing)", selectedMainCategory));
+  }
+  mainSelect.value = matchingMainCategory || selectedMainCategory || "";
+  populateExpenseLineItemSelect(mainSelect, lineSelect, selectedLineItem);
+  mainSelect.onchange = () => populateExpenseLineItemSelect(mainSelect, lineSelect);
+  mainSelect.disabled = false;
+  lineSelect.required = true;
+}
+
+function resetExpenseCategoryMappingForm() {
+  document.getElementById("expense-category-form").reset();
+}
+
+function beginEditingExpenseCategoryMapping(index) {
+  const mapping = expenseCategoryMappingsDraft[index];
+  if (!mapping || !canManageSuppliers()) return;
+  editingExpenseCategoryMappingIndex = index;
+  const form = document.getElementById("expense-category-edit-form");
+  form.elements.mainCategory.value = mapping.mainCategory;
+  form.elements.expenseLineItem.value = mapping.expenseLineItem;
+  expenseCategoryEditDialog.showModal();
+}
+
+function discardExpenseCategoryMapping(index) {
+  expenseCategoryMappingsDraft.splice(index, 1);
+  if (editingExpenseCategoryMappingIndex === index) {
+    expenseCategoryEditDialog.close();
+  } else if (editingExpenseCategoryMappingIndex !== null && editingExpenseCategoryMappingIndex > index) {
+    editingExpenseCategoryMappingIndex -= 1;
+  }
+  renderExpenseCategories();
+}
+
+function populateExpenseCategorySelect(mainSelect, lineSelect, selectedMainCategory, selectedLineItem) {
+  populateExpenseCategorySelects(mainSelect, lineSelect, selectedMainCategory, selectedLineItem);
 }
 
 function readCompanyLogoFile(file) {
@@ -1293,7 +1731,11 @@ function mapDatabasePettyCashTransaction(row) {
     currency: row.currency,
     payment_method: row.payment_method,
     supplier_id: row.supplier_id,
+    source_invoice_id: row.source_invoice_id,
+    source_direct_purchase_id: row.source_direct_purchase_id,
+    source_invoice_previous_status: row.source_invoice_previous_status,
     payee: row.payee,
+    main_category: row.main_category,
     category: row.category,
     description: row.description,
     reference: row.reference,
@@ -1312,6 +1754,7 @@ function mapDatabasePettyCashReconciliation(row) {
     counted_cash: row.counted_cash,
     variance: row.variance,
     currency: row.currency,
+    denomination_counts: row.denomination_counts,
     notes: row.notes,
     created_at: row.created_at
   });
@@ -1368,7 +1811,8 @@ function validatePettyCashTransaction(transaction, editingTransactionId = "") {
     if (opening && opening.id !== editingTransactionId) {
       throw new Error("An opening cash balance has already been set.");
     }
-    if (normalized.supplierId || normalized.payee || normalized.category || normalized.description) {
+    if (normalized.supplierId || normalized.payee || normalized.mainCategory
+      || normalized.category || normalized.description) {
       throw new Error("An opening cash balance cannot include expense details.");
     }
     return normalized;
@@ -1379,7 +1823,8 @@ function validatePettyCashTransaction(transaction, editingTransactionId = "") {
     throw new Error("Transactions must be dated on or after the opening cash balance.");
   }
   if (normalized.type === "cash_top_up"
-    && (normalized.paymentMethod !== "Cash" || normalized.currency !== opening.currency)) {
+    && (normalized.paymentMethod !== "Cash" || normalized.currency !== opening.currency
+      || normalized.mainCategory || normalized.category)) {
     throw new Error("Cash top-ups must use the cash fund currency.");
   }
   if (normalized.type === "expense" && normalized.paymentMethod === "Cash"
@@ -1398,7 +1843,7 @@ async function persistPettyCashTransaction(transaction, editingTransactionId = "
     : null;
   if (editingTransactionId && (!existing || existing.status !== "Active"
     || existing.type !== transaction.type)) {
-    throw new Error("This active opening balance or cash top-up could not be found.");
+    throw new Error("This active petty cash transaction could not be found.");
   }
   if (existing) {
     const restriction = pettyCashTransactionEditRestriction(existing, transaction.transactionDate);
@@ -1427,6 +1872,12 @@ async function persistPettyCashTransaction(transaction, editingTransactionId = "
       p_date: normalized.transactionDate,
       p_amount: normalized.amount,
       p_currency: normalized.currency,
+      p_payment_method: normalized.paymentMethod,
+      p_supplier_id: normalized.supplierId || null,
+      p_payee: normalized.payee,
+      p_main_category: normalized.mainCategory,
+      p_category: normalized.category,
+      p_description: normalized.description,
       p_reference: normalized.reference,
       p_notes: normalized.notes
     })
@@ -1438,6 +1889,7 @@ async function persistPettyCashTransaction(transaction, editingTransactionId = "
       p_payment_method: normalized.paymentMethod,
       p_supplier_id: normalized.supplierId || null,
       p_payee: normalized.payee,
+      p_main_category: normalized.mainCategory,
       p_category: normalized.category,
       p_description: normalized.description,
       p_reference: normalized.reference,
@@ -1465,37 +1917,166 @@ async function persistPettyCashTransaction(transaction, editingTransactionId = "
   return saved;
 }
 
-async function voidPettyCashTransaction(transaction) {
-  if (!canManageSuppliers()) throw new Error("Only workspace managers can void petty cash transactions.");
-  if (transaction.status !== "Active") return false;
-  if (!canVoidPettyCashOpening(transaction)) {
-    throw new Error("The opening cash balance cannot be voided after transactions or reconciliations exist.");
+function canDeletePettyCashTransaction(transaction) {
+  return Boolean(transaction && ["Active", "Voided"].includes(transaction.status)
+    && !transaction.sourceInvoiceId && !transaction.sourceDirectPurchaseId);
+}
+
+async function deletePettyCashTransaction(transaction) {
+  if (!canManageSuppliers()) throw new Error("Only workspace managers can delete petty cash transactions.");
+  if (!canDeletePettyCashTransaction(transaction)) {
+    throw new Error("This petty cash transaction cannot be deleted.");
   }
-  if (!window.confirm("Void this transaction? It will remain visible but be excluded from spending and cash totals.")) {
-    return false;
-  }
+  if (!window.confirm("Delete this transaction? This cannot be undone.")) return false;
   if (dataMode === "local") {
-    const voidedAt = new Date().toISOString();
-    const updated = pettyCashTransactions.map((item) => item.id === transaction.id
-      ? { ...item, status: "Voided", voidedAt }
-      : item);
+    const updated = pettyCashTransactions.filter((item) => item.id !== transaction.id);
     try {
       localStorage.setItem(pettyCashStorageKey, JSON.stringify(updated));
     } catch (error) {
-      console.error("Could not void petty cash transaction.", error);
+      console.error("Could not delete the local petty cash transaction.", error);
       throw error;
     }
     pettyCashTransactions = updated;
     return true;
   }
-  const { error } = await supabaseClient.rpc("void_petty_cash_transaction", {
+
+  const { error } = await supabaseClient.rpc("delete_petty_cash_transaction", {
     p_transaction_id: transaction.id
   });
   if (error) throw error;
-  const refreshed = await loadCloudPettyCashData();
-  pettyCashTransactions = refreshed.transactions;
-  pettyCashReconciliations = refreshed.reconciliations;
-  pettyCashDataReady = true;
+  pettyCashTransactions = pettyCashTransactions.filter((item) => item.id !== transaction.id);
+  try {
+    const refreshed = await loadCloudPettyCashData();
+    pettyCashTransactions = refreshed.transactions;
+    pettyCashReconciliations = refreshed.reconciliations;
+    pettyCashDataReady = true;
+  } catch (refreshError) {
+    console.error("Petty cash transaction deleted, but the ledger could not refresh.", refreshError);
+  }
+  return true;
+}
+
+function openUndoLinkedPettyCashPaymentDialog(transaction) {
+  if (!canManageSuppliers() || !pettyCashDataReady) {
+    showToast("Your account cannot undo linked petty cash payments right now.");
+    return;
+  }
+  if (!transaction || transaction.status !== "Active"
+    || (!transaction.sourceInvoiceId && !transaction.sourceDirectPurchaseId)) {
+    showToast("Only active linked petty cash payments can be undone.");
+    return;
+  }
+
+  const form = document.getElementById("undo-petty-cash-payment-form");
+  const statusField = document.getElementById("undo-petty-cash-invoice-status-field");
+  const statusSelect = form.elements.invoiceStatus;
+  const needsInvoiceStatus = Boolean(
+    transaction.sourceInvoiceId && !transaction.sourceInvoicePreviousStatus
+  );
+  form.reset();
+  pendingPettyCashPaymentUndoId = transaction.id;
+  form.elements.transactionId.value = transaction.id;
+  statusField.hidden = !needsInvoiceStatus;
+  statusSelect.required = needsInvoiceStatus;
+  statusSelect.disabled = !needsInvoiceStatus;
+
+  const invoice = transaction.sourceInvoiceId
+    ? invoices.find((item) => item.id === transaction.sourceInvoiceId)
+    : null;
+  const statusMessage = needsInvoiceStatus
+    ? "This older payment does not have the invoice's previous status saved. Choose the status to restore."
+    : transaction.sourceInvoiceId
+      ? "The invoice will return to " + transaction.sourceInvoicePreviousStatus + "."
+      : "This payment is linked to a direct purchase and has no invoice status to restore.";
+  document.getElementById("undo-petty-cash-payment-summary").textContent =
+    statusMessage + " The cash entry will be marked Voided and retained in the ledger. You can then record the corrected payment.";
+  if (transaction.sourceInvoiceId && !invoice) {
+    showToast("The linked invoice could not be found. Refresh the workspace and try again.");
+    return;
+  }
+  document.getElementById("undo-petty-cash-payment-dialog").showModal();
+}
+
+async function undoLinkedPettyCashPayment(transaction, requestedInvoiceStatus) {
+  if (!canManageSuppliers()) throw new Error("Only workspace managers can undo linked petty cash payments.");
+  if (!pettyCashDataReady) throw new Error("Petty Cash is unavailable until the shared database setup is updated.");
+  const current = pettyCashTransactions.find((item) => item.id === transaction.id);
+  if (!current || current.status !== "Active"
+    || (!current.sourceInvoiceId && !current.sourceDirectPurchaseId)) {
+    throw new Error("Only active linked petty cash payments can be undone.");
+  }
+  const invoice = current.sourceInvoiceId
+    ? invoices.find((item) => item.id === current.sourceInvoiceId)
+    : null;
+  if (current.sourceInvoiceId && (!invoice || invoice.status !== "Paid")) {
+    throw new Error("The linked invoice is missing or no longer marked paid. Review it before undoing this payment.");
+  }
+  const restoreStatus = current.sourceInvoicePreviousStatus || String(requestedInvoiceStatus || "");
+  if (current.sourceInvoiceId
+    && !["Received", "Under review", "Approved"].includes(restoreStatus)) {
+    throw new Error("Choose the invoice status to restore before undoing this payment.");
+  }
+  if (!current.sourceInvoiceId && requestedInvoiceStatus) {
+    throw new Error("An invoice status can only be restored for a payment linked to an invoice.");
+  }
+
+  if (dataMode === "local") {
+    const voidedTransaction = normalizePettyCashTransaction({
+      ...current,
+      status: "Voided",
+      voidedAt: new Date().toISOString()
+    });
+    const updatedTransactions = pettyCashTransactions.map((item) =>
+      item.id === current.id ? voidedTransaction : item
+    );
+    const updatedInvoices = current.sourceInvoiceId
+      ? invoices.map((item) => item.id === current.sourceInvoiceId
+        ? { ...item, status: restoreStatus, updatedAt: new Date().toISOString() }
+        : item)
+      : invoices;
+    const previousTransactions = localStorage.getItem(pettyCashStorageKey);
+    const previousInvoices = current.sourceInvoiceId ? localStorage.getItem(invoiceStorageKey) : null;
+    try {
+      localStorage.setItem(pettyCashStorageKey, JSON.stringify(updatedTransactions));
+      if (current.sourceInvoiceId) localStorage.setItem(invoiceStorageKey, JSON.stringify(updatedInvoices));
+    } catch (error) {
+      try {
+        if (previousTransactions === null) localStorage.removeItem(pettyCashStorageKey);
+        else localStorage.setItem(pettyCashStorageKey, previousTransactions);
+        if (current.sourceInvoiceId) {
+          if (previousInvoices === null) localStorage.removeItem(invoiceStorageKey);
+          else localStorage.setItem(invoiceStorageKey, previousInvoices);
+        }
+      } catch (restoreError) {
+        console.error("Could not restore local data after undoing a petty cash payment.", restoreError);
+      }
+      throw error;
+    }
+    pettyCashTransactions = updatedTransactions;
+    invoices = updatedInvoices;
+    return true;
+  }
+
+  const { error } = await supabaseClient.rpc("undo_petty_cash_source_payment", {
+    p_transaction_id: current.id,
+    p_invoice_status: current.sourceInvoicePreviousStatus || requestedInvoiceStatus || null
+  });
+  if (error) throw error;
+  try {
+    const [cashData, savedInvoices] = await Promise.all([
+      loadCloudPettyCashData(),
+      loadCloudInvoices()
+    ]);
+    pettyCashTransactions = cashData.transactions;
+    pettyCashReconciliations = cashData.reconciliations;
+    pettyCashDataReady = true;
+    invoices = savedInvoices;
+  } catch (refreshError) {
+    console.error("Linked payment was undone, but related records could not refresh.", refreshError);
+    const savedRefreshError = new Error("The payment was undone, but the ledger could not refresh. Refresh this page to see the update.");
+    savedRefreshError.undoSaved = true;
+    throw savedRefreshError;
+  }
   return true;
 }
 
@@ -1505,6 +2086,7 @@ async function savePettyCashReconciliation(reconciliation) {
   const opening = pettyCashOpeningBalance();
   const reconciliationDate = String(reconciliation.reconciliationDate || "");
   const countedCash = Number(reconciliation.countedCash);
+  const denominationCounts = reconciliation.denominationCounts || [];
   const notes = String(reconciliation.notes || "").trim();
   if (!opening) throw new Error("Set the opening cash balance before reconciling.");
   if (!isValidDateOnly(reconciliationDate) || reconciliationDate > localDateValue(new Date())
@@ -1521,6 +2103,7 @@ async function savePettyCashReconciliation(reconciliation) {
     countedCash,
     variance: roundMoney(countedCash - expectedCash),
     currency: opening.currency,
+    denominationCounts,
     notes
   });
   if (dataMode === "local") {
@@ -1538,7 +2121,8 @@ async function savePettyCashReconciliation(reconciliation) {
   const { error } = await supabaseClient.rpc("create_petty_cash_reconciliation", {
     p_date: normalized.reconciliationDate,
     p_counted_cash: normalized.countedCash,
-    p_notes: normalized.notes
+    p_notes: normalized.notes,
+    p_denomination_counts: normalized.denominationCounts
   });
   if (error) throw error;
   const refreshed = await loadCloudPettyCashData();
@@ -1546,6 +2130,258 @@ async function savePettyCashReconciliation(reconciliation) {
   pettyCashReconciliations = refreshed.reconciliations;
   pettyCashDataReady = true;
   return true;
+}
+
+function resolvePettyCashPaymentSource(sourceType, sourceId) {
+  let invoice = null;
+  let purchase = null;
+  if (sourceType === "invoice") {
+    invoice = invoices.find((item) => item.id === sourceId);
+    if (!invoice) throw new Error("Supplier invoice not found.");
+    purchase = invoice.directPurchaseId
+      ? directPurchases.find((item) => item.id === invoice.directPurchaseId)
+      : null;
+    if (invoice.directPurchaseId && !purchase) {
+      throw new Error("The invoice's linked direct purchase could not be found.");
+    }
+  } else if (sourceType === "direct_purchase") {
+    purchase = directPurchases.find((item) => item.id === sourceId);
+    if (!purchase) throw new Error("Direct purchase not found.");
+    invoice = invoices.find((item) => item.directPurchaseId === purchase.id) || null;
+  } else {
+    throw new Error("Choose an invoice or direct purchase to pay.");
+  }
+
+  const existingPayment = (invoice && pettyCashPaymentForInvoice(invoice))
+    || (purchase && pettyCashPaymentForDirectPurchase(purchase))
+    || null;
+  const currency = invoice ? invoice.currency : purchase.currency;
+  const amount = invoice ? invoice.totalAmount : purchase.totalAmount;
+  if (existingPayment
+    && (existingPayment.amount !== amount || existingPayment.currency !== currency)) {
+    throw new Error("The linked petty cash payment amount or currency does not match this record.");
+  }
+  const sourceDates = [
+    invoice ? invoice.invoiceDate : "",
+    purchase ? purchase.purchaseDate : ""
+  ].filter(Boolean).sort();
+  const supplierId = invoice ? invoice.supplierId : purchase.supplierId;
+  return {
+    sourceType,
+    sourceId,
+    invoice,
+    purchase,
+    existingPayment,
+    amount,
+    currency,
+    supplierId,
+    sourceDate: sourceDates[sourceDates.length - 1],
+    mainCategory: purchase ? purchase.mainCategory : "Invoice",
+    category: purchase ? purchase.category : "Invoice",
+    description: invoice ? "Invoice " + invoice.invoiceNumber : purchase.description,
+    reference: invoice ? invoice.invoiceNumber : purchase.invoiceNumber || purchase.reference
+  };
+}
+
+function pettyCashPaymentSourceIssue(source) {
+  if (!canManageSuppliers()) return "Your account cannot record petty cash payments.";
+  if (!pettyCashDataReady) return "Petty Cash is unavailable until the shared database setup is updated.";
+  const opening = pettyCashOpeningBalance();
+  if (!opening) return "Set the opening cash balance before recording a petty cash payment.";
+  if (source.invoice && ["Voided", "Disputed"].includes(source.invoice.status)) {
+    return "Voided or disputed invoices cannot be paid from petty cash.";
+  }
+  if (source.currency !== opening.currency) {
+    return "The source currency must match the petty cash fund currency (" + opening.currency + ").";
+  }
+  if (source.existingPayment) {
+    if (source.invoice && source.invoice.status === "Paid"
+      && source.existingPayment.sourceInvoiceId !== source.invoice.id) {
+      return "This invoice is already marked paid and has no linked petty cash payment.";
+    }
+    if (source.existingPayment.sourceInvoiceId
+      && source.invoice && source.existingPayment.sourceInvoiceId !== source.invoice.id) {
+      return "This petty cash payment is already linked to another invoice.";
+    }
+    if (source.existingPayment.sourceDirectPurchaseId
+      && source.purchase && source.existingPayment.sourceDirectPurchaseId !== source.purchase.id) {
+      return "This petty cash payment is already linked to another purchase.";
+    }
+  } else if (source.invoice && !invoiceCanBePaidFromPettyCash(source.invoice)) {
+    return source.invoice.status === "Paid"
+      ? "This invoice is already marked paid."
+      : "Only received, under-review, or approved invoices can be paid from petty cash.";
+  }
+  const minimumDate = source.existingPayment && source.purchase
+    ? source.purchase.purchaseDate
+    : source.sourceDate;
+  if (!isValidDateOnly(minimumDate) || minimumDate > localDateValue(new Date())) {
+    return "The source record must have a valid date that is not in the future.";
+  }
+  if (minimumDate < opening.transactionDate
+    || (source.existingPayment && source.existingPayment.transactionDate < minimumDate)) {
+    return "The source date cannot be before the opening cash balance.";
+  }
+  return "";
+}
+
+function pettyCashSourcePaymentActionState(sourceType, sourceId) {
+  try {
+    const source = resolvePettyCashPaymentSource(sourceType, sourceId);
+    return { source, issue: pettyCashPaymentSourceIssue(source) };
+  } catch (error) {
+    return { source: null, issue: error.message || "Could not prepare this petty cash payment." };
+  }
+}
+
+function openPettyCashSourcePaymentDialog(sourceType, sourceId) {
+  let source;
+  try {
+    source = resolvePettyCashPaymentSource(sourceType, sourceId);
+  } catch (error) {
+    showToast(error.message || "Could not prepare this petty cash payment.");
+    return;
+  }
+  const issue = pettyCashPaymentSourceIssue(source);
+  if (issue) {
+    showToast(issue);
+    return;
+  }
+  const form = document.getElementById("petty-cash-source-payment-form");
+  form.reset();
+  form.elements.sourceType.value = source.sourceType;
+  form.elements.sourceId.value = source.sourceId;
+  const useExistingPayment = Boolean(source.existingPayment);
+  document.getElementById("petty-cash-source-payment-title").textContent =
+    useExistingPayment ? "Link existing petty cash payment" : "Record petty cash payment";
+  document.getElementById("petty-cash-source-payment-summary").textContent = useExistingPayment
+    ? "This record already has a matching petty cash transaction. Linking it will not create another payment."
+    : source.invoice
+      ? "This records the full invoice amount as a cash expense and marks the invoice paid. Partial payments are not supported."
+      : "This records the full purchase amount as a cash expense linked to this direct purchase.";
+  document.getElementById("petty-cash-source-payment-amount").textContent =
+    formatOrderMoney(source.amount, source.currency);
+  const dateField = document.getElementById("petty-cash-source-payment-date-field");
+  const dateInput = form.elements.paymentDate;
+  dateField.hidden = useExistingPayment;
+  dateInput.value = useExistingPayment
+    ? source.existingPayment.transactionDate
+    : localDateValue(new Date());
+  dateInput.min = useExistingPayment
+    ? source.existingPayment.transactionDate
+    : source.sourceDate;
+  dateInput.max = localDateValue(new Date());
+  dateInput.required = !useExistingPayment;
+  document.getElementById("save-petty-cash-source-payment").textContent =
+    useExistingPayment ? "Link existing payment" : "Record payment";
+  document.getElementById("petty-cash-source-payment-dialog").showModal();
+}
+
+async function recordPettyCashSourcePayment(sourceType, sourceId, paymentDate) {
+  if (!canManageSuppliers()) throw new Error("Only workspace managers can record petty cash payments.");
+  if (!pettyCashDataReady) throw new Error("Petty Cash is unavailable until the shared database setup is updated.");
+  const source = resolvePettyCashPaymentSource(sourceType, sourceId);
+  const issue = pettyCashPaymentSourceIssue(source);
+  if (issue) throw new Error(issue);
+  const transactionDate = source.existingPayment
+    ? source.existingPayment.transactionDate
+    : String(paymentDate || "");
+  const opening = pettyCashOpeningBalance();
+  const minimumDate = source.existingPayment && source.purchase
+    ? source.purchase.purchaseDate
+    : source.sourceDate;
+  if (!isValidDateOnly(transactionDate) || transactionDate > localDateValue(new Date())
+    || transactionDate < minimumDate || transactionDate < opening.transactionDate) {
+    throw new Error("Choose a valid payment date on or after the source and opening cash dates.");
+  }
+
+  if (dataMode === "local") {
+    const transaction = source.existingPayment
+      ? normalizePettyCashTransaction({
+        ...source.existingPayment,
+        sourceInvoiceId: source.invoice ? source.invoice.id : source.existingPayment.sourceInvoiceId,
+        sourceInvoicePreviousStatus: source.invoice && !source.existingPayment.sourceInvoiceId
+          ? source.invoice.status
+          : source.existingPayment.sourceInvoicePreviousStatus,
+        sourceDirectPurchaseId: source.purchase ? source.purchase.id : source.existingPayment.sourceDirectPurchaseId
+      })
+      : normalizePettyCashTransaction({
+        id: makeLocalId(),
+        type: "expense",
+        transactionDate,
+        amount: source.amount,
+        currency: source.currency,
+        paymentMethod: "Cash",
+        supplierId: source.supplierId,
+        sourceInvoiceId: source.invoice ? source.invoice.id : "",
+        sourceDirectPurchaseId: source.purchase ? source.purchase.id : "",
+        sourceInvoicePreviousStatus: source.invoice ? source.invoice.status : "",
+        payee: (suppliers.find((item) => item.id === source.supplierId) || {}).name || "",
+        mainCategory: source.mainCategory,
+        category: source.category,
+        description: source.description,
+        reference: source.reference,
+        notes: "Recorded from " + source.sourceType,
+        status: "Active",
+        createdAt: new Date().toISOString()
+      });
+    const updatedTransactions = source.existingPayment
+      ? pettyCashTransactions.map((item) => item.id === transaction.id ? transaction : item)
+      : [transaction].concat(pettyCashTransactions);
+    const updatedInvoices = source.invoice
+      ? invoices.map((item) => item.id === source.invoice.id ? { ...item, status: "Paid" } : item)
+      : invoices;
+    const previousTransactions = localStorage.getItem(pettyCashStorageKey);
+    const previousInvoices = source.invoice ? localStorage.getItem(invoiceStorageKey) : null;
+    try {
+      localStorage.setItem(pettyCashStorageKey, JSON.stringify(updatedTransactions));
+      if (source.invoice) localStorage.setItem(invoiceStorageKey, JSON.stringify(updatedInvoices));
+    } catch (error) {
+      try {
+        if (previousTransactions === null) localStorage.removeItem(pettyCashStorageKey);
+        else localStorage.setItem(pettyCashStorageKey, previousTransactions);
+        if (source.invoice) {
+          if (previousInvoices === null) localStorage.removeItem(invoiceStorageKey);
+          else localStorage.setItem(invoiceStorageKey, previousInvoices);
+        }
+      } catch (restoreError) {
+        console.error("Could not restore local data after a failed petty cash payment.", restoreError);
+      }
+      throw error;
+    }
+    pettyCashTransactions = updatedTransactions;
+    invoices = updatedInvoices;
+    return transaction;
+  }
+
+  const { data, error } = await supabaseClient.rpc("record_petty_cash_source_payment", {
+    p_source_type: source.sourceType,
+    p_source_id: source.sourceId,
+    p_payment_date: transactionDate
+  });
+  if (error) throw error;
+  try {
+    const [cashData, savedInvoices] = await Promise.all([
+      loadCloudPettyCashData(),
+      loadCloudInvoices()
+    ]);
+    pettyCashTransactions = cashData.transactions;
+    pettyCashReconciliations = cashData.reconciliations;
+    pettyCashDataReady = true;
+    invoices = savedInvoices;
+  } catch (refreshError) {
+    console.error("Petty cash payment saved, but related records could not refresh.", refreshError);
+    const savedRefreshError = new Error("The payment was saved, but related records could not refresh. Refresh this page to see it.");
+    savedRefreshError.paymentSaved = true;
+    throw savedRefreshError;
+  }
+  const saved = pettyCashTransactions.find((item) => item.id === String(data));
+  if (!saved) {
+    const savedRefreshError = new Error("The payment was saved, but related records could not refresh. Refresh this page to see it.");
+    savedRefreshError.paymentSaved = true;
+    throw savedRefreshError;
+  }
+  return saved;
 }
 
 async function refreshCloudInvoices() {
@@ -1560,6 +2396,14 @@ async function refreshCloudInvoices() {
 
 async function persistInvoice(invoice) {
   const normalized = normalizeInvoice(invoice);
+  const existingInvoice = invoices.find((item) => item.id === normalized.id);
+  const existingLinkedPurchase = existingInvoice && existingInvoice.directPurchaseId
+    ? directPurchases.find((item) => item.id === existingInvoice.directPurchaseId)
+    : null;
+  if (existingInvoice && (pettyCashPaymentForInvoice(existingInvoice)
+    || pettyCashPaymentForDirectPurchase(existingLinkedPurchase))) {
+    throw new Error("An invoice paid from petty cash cannot be edited.");
+  }
   const duplicate = invoices.some((item) =>
     item.id !== normalized.id
     && item.supplierId === normalized.supplierId
@@ -1572,7 +2416,7 @@ async function persistInvoice(invoice) {
   if (duplicatePurchaseLink) throw new Error("This direct purchase already has a linked invoice.");
 
   if (dataMode === "local") {
-    const existing = invoices.find((item) => item.id === normalized.id);
+    const existing = existingInvoice;
     const saved = {
       ...normalized,
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
@@ -1842,6 +2686,8 @@ async function persistPurchaseOrder(order) {
     p_status: order.status,
     p_notes: order.notes,
     p_items: order.items.map((item) => ({
+      main_category: item.mainCategory,
+      category: item.category,
       description: item.description,
       quantity: item.quantity,
       unit_price: item.unitPrice
@@ -2163,10 +3009,14 @@ function renderInvoices() {
       const totalCell = document.createElement("td");
       totalCell.textContent = formatOrderMoney(invoice.totalAmount, invoice.currency);
       row.appendChild(totalCell);
+      const linkedPurchasePayment = directPurchase
+        ? pettyCashPaymentForDirectPurchase(directPurchase)
+        : null;
       const statusCell = document.createElement("td");
       const badge = document.createElement("span");
       badge.className = "status " + invoiceStatusClass(invoice.status);
-      badge.textContent = invoice.status;
+      const pettyCashPayment = pettyCashPaymentForInvoice(invoice);
+      badge.textContent = pettyCashPayment ? "Paid · Petty Cash" : invoice.status;
       statusCell.appendChild(badge);
       row.appendChild(statusCell);
       const actionCell = document.createElement("td");
@@ -2178,7 +3028,23 @@ function renderInvoices() {
       openButton.dataset.invoiceId = invoice.id;
       openButton.textContent = canManageSuppliers() ? "Open" : "View";
       actions.appendChild(openButton);
-      if (invoice.status !== "Voided") {
+      const canLinkPurchasePayment = Boolean(linkedPurchasePayment)
+        && !["Voided", "Disputed"].includes(invoice.status);
+      if (canManageSuppliers() && !pettyCashPayment
+        && (invoiceCanBePaidFromPettyCash(invoice) || canLinkPurchasePayment)) {
+        const paymentState = pettyCashSourcePaymentActionState("invoice", invoice.id);
+        const paymentButton = document.createElement("button");
+        paymentButton.className = "secondary-button";
+        paymentButton.type = "button";
+        paymentButton.dataset.payInvoiceId = invoice.id;
+        paymentButton.textContent = linkedPurchasePayment
+          ? "Link cash payment"
+          : "Record petty cash";
+        paymentButton.disabled = Boolean(paymentState.issue);
+        paymentButton.title = paymentState.issue || "Record or link the full cash payment";
+        actions.appendChild(paymentButton);
+      }
+      if (invoice.status !== "Voided" && !pettyCashPayment && !linkedPurchasePayment) {
         const voidButton = document.createElement("button");
         voidButton.className = "secondary-button danger-button";
         voidButton.type = "button";
@@ -2213,7 +3079,7 @@ function renderDirectPurchases() {
     const supplier = suppliers.find((item) => item.id === purchase.supplierId);
     const linkedInvoice = invoices.find((invoice) => invoice.directPurchaseId === purchase.id);
     const items = purchase.items.map((item) =>
-      [item.category, item.description, item.quantity, item.unitPrice].join(" ")
+      [item.mainCategory, item.category, item.description, item.quantity, item.unitPrice].join(" ")
     ).join(" ");
     return [
       supplier ? supplier.name : "",
@@ -2229,7 +3095,7 @@ function renderDirectPurchases() {
   if (matches.length === 0) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 9;
+    cell.colSpan = 10;
     const empty = document.createElement("div");
     empty.className = "empty-state";
     empty.textContent = directPurchases.length
@@ -2248,7 +3114,9 @@ function renderDirectPurchases() {
       const itemSummary = purchase.items.map((item) =>
         item.description + " × " + item.quantity
       ).join(", ");
-      const categories = Array.from(new Set(purchase.items.map((item) => item.category))).join(", ");
+      const categories = Array.from(new Set(purchase.items.map((item) =>
+        expenseCategoryLabel(item.mainCategory, item.category)
+      ))).join(", ");
       [
         purchaseOrderDateLabel(purchase.purchaseDate),
         supplier ? supplier.name : "Supplier not found",
@@ -2263,12 +3131,23 @@ function renderDirectPurchases() {
         cell.textContent = value;
         row.appendChild(cell);
       });
+      const paymentCell = document.createElement("td");
+      const purchasePayment = pettyCashPaymentForDirectPurchase(purchase);
+      const paymentBadge = document.createElement("span");
+      paymentBadge.className = "status " + (purchasePayment ? "active" : "pending");
+      paymentBadge.textContent = purchasePayment
+        ? "Paid from petty cash"
+        : linkedInvoice && linkedInvoice.status === "Paid"
+          ? "Invoice paid"
+          : "No petty cash payment";
+      paymentCell.appendChild(paymentBadge);
+      row.appendChild(paymentCell);
       const actionCell = document.createElement("td");
       const editButton = document.createElement("button");
       editButton.className = "secondary-button";
       editButton.type = "button";
       editButton.dataset.directPurchaseId = purchase.id;
-      editButton.textContent = "Edit";
+      editButton.textContent = purchasePayment ? "View" : "Edit";
       editButton.disabled = !canManageSuppliers();
       const invoiceButton = document.createElement("button");
       invoiceButton.className = "secondary-button";
@@ -2279,12 +3158,29 @@ function renderDirectPurchases() {
       const actions = document.createElement("div");
       actions.className = "direct-purchase-actions";
       actions.append(editButton, invoiceButton);
+      if (canManageSuppliers() && !purchasePayment
+        && !(linkedInvoice && linkedInvoice.status === "Paid")) {
+        const paymentState = pettyCashSourcePaymentActionState("direct_purchase", purchase.id);
+        const paymentButton = document.createElement("button");
+        paymentButton.className = "secondary-button";
+        paymentButton.type = "button";
+        paymentButton.dataset.payDirectPurchaseId = purchase.id;
+        paymentButton.textContent = paymentState.source && paymentState.source.existingPayment
+          ? "Link cash payment"
+          : "Record petty cash";
+        paymentButton.disabled = Boolean(paymentState.issue);
+        paymentButton.title = paymentState.issue || "Record or link the full cash payment";
+        actions.appendChild(paymentButton);
+      }
       const deleteButton = document.createElement("button");
       deleteButton.className = "secondary-button danger-button";
       deleteButton.type = "button";
       deleteButton.dataset.deleteDirectPurchaseId = purchase.id;
       deleteButton.textContent = "Delete";
-      deleteButton.disabled = !canManageSuppliers();
+      deleteButton.disabled = !canManageSuppliers() || Boolean(purchasePayment);
+      deleteButton.title = purchasePayment
+        ? "A purchase linked to petty cash cannot be deleted."
+        : "Delete this direct purchase";
       actions.appendChild(deleteButton);
       actionCell.appendChild(actions);
       row.appendChild(actionCell);
@@ -2307,7 +3203,9 @@ function renderPurchaseOrders() {
   const status = purchaseOrderStatusFilter.value;
   const matches = purchaseOrders.filter((order) => {
     const supplier = suppliers.find((item) => item.id === order.supplierId);
-    const itemDescriptions = order.items.map((item) => item.description).join(" ");
+    const itemDescriptions = order.items.map((item) =>
+      [item.mainCategory, item.category, item.description].join(" ")
+    ).join(" ");
     const values = [order.poNumber, supplier ? supplier.name : "", order.status, order.notes, itemDescriptions];
     return (status === "all" || order.status === status)
       && values.some((value) => value.toLowerCase().includes(query));
@@ -2666,6 +3564,92 @@ function pettyCashVarianceLabel(variance, currency) {
     + formatOrderMoney(Math.abs(variance), currency);
 }
 
+function formatPettyCashDenomination(value) {
+  return Number.isInteger(value)
+    ? value.toLocaleString("en")
+    : value.toFixed(2);
+}
+
+function pettyCashDenominationSummary(denominationCounts) {
+  if (!denominationCounts || denominationCounts.length === 0) return "Manual count";
+  const counted = denominationCounts.filter((entry) => entry.quantity > 0);
+  if (!counted.length) return "None";
+  return counted.map((entry) =>
+    formatPettyCashDenomination(entry.denomination) + " × " + entry.quantity
+  ).join(", ");
+}
+
+function renderPettyCashDenominationInputs() {
+  const rows = document.getElementById("petty-cash-denomination-rows");
+  rows.replaceChildren();
+  pettyCashAedDenominations.forEach((denomination) => {
+    const row = document.createElement("tr");
+    const denominationCell = document.createElement("td");
+    denominationCell.textContent = formatPettyCashDenomination(denomination);
+    const quantityCell = document.createElement("td");
+    const quantityInput = document.createElement("input");
+    quantityInput.className = "form-input";
+    quantityInput.type = "number";
+    quantityInput.min = "0";
+    quantityInput.max = String(Math.floor(99999999999999 / Math.round(denomination * 100)));
+    quantityInput.step = "1";
+    quantityInput.inputMode = "numeric";
+    quantityInput.dataset.denomination = String(denomination);
+    quantityInput.setAttribute("aria-label", "Quantity of AED " + formatPettyCashDenomination(denomination));
+    quantityCell.appendChild(quantityInput);
+    const totalCell = document.createElement("td");
+    totalCell.dataset.denominationTotal = String(denomination);
+    totalCell.textContent = formatOrderMoney(0, "AED");
+    row.append(denominationCell, quantityCell, totalCell);
+    rows.appendChild(row);
+  });
+}
+
+function readPettyCashDenominationCounts() {
+  const inputs = Array.from(document.querySelectorAll("#petty-cash-denomination-rows input"));
+  const counts = inputs.map((input) => ({
+    denomination: Number(input.dataset.denomination),
+    quantity: input.value === "" ? 0 : Number(input.value)
+  }));
+  if (counts.length !== pettyCashAedDenominations.length
+    || !inputs.some((input) => input.value !== "")
+    || counts.some((entry) => !Number.isSafeInteger(entry.quantity) || entry.quantity < 0)) {
+    return null;
+  }
+  return counts;
+}
+
+function updatePettyCashDenominationTotals() {
+  const counts = readPettyCashDenominationCounts();
+  const totalCell = document.getElementById("petty-cash-denomination-total");
+  const countedInput = document.getElementById("petty-cash-counted-amount");
+  if (!counts) {
+    totalCell.textContent = "Check quantities";
+    countedInput.value = "";
+    return null;
+  }
+  const totalCents = counts.reduce((total, entry) =>
+    total + Math.round(entry.denomination * 100) * entry.quantity, 0);
+  if (!Number.isSafeInteger(totalCents) || totalCents > 99999999999999) {
+    totalCell.textContent = "Amount too large";
+    countedInput.value = "";
+    return null;
+  }
+  counts.forEach((entry) => {
+    const totalCellForDenomination = document.querySelector(
+      '[data-denomination-total="' + entry.denomination + '"]'
+    );
+    totalCellForDenomination.textContent = formatOrderMoney(
+      entry.denomination * entry.quantity,
+      "AED"
+    );
+  });
+  const total = totalCents / 100;
+  totalCell.textContent = formatOrderMoney(total, "AED");
+  countedInput.value = total.toFixed(2);
+  return counts;
+}
+
 function pettyCashTransactionTypeLabel(type) {
   if (type === "opening_balance") return "Opening balance";
   if (type === "cash_top_up") return "Cash top-up";
@@ -2682,17 +3666,11 @@ function canVoidPettyCashOpening(transaction) {
 
 function pettyCashTransactionEditRestriction(transaction, proposedDate = transaction.transactionDate) {
   if (!transaction || transaction.status !== "Active"
-    || !["opening_balance", "cash_top_up"].includes(transaction.type)) {
-    return "Only active opening balances and cash top-ups can be edited.";
+    || !["opening_balance", "cash_top_up", "expense"].includes(transaction.type)) {
+    return "Only active petty cash transactions can be edited.";
   }
-  if (transaction.type === "opening_balance" && !canVoidPettyCashOpening(transaction)) {
-    return "The opening cash balance can only be edited before transactions or cash counts exist.";
-  }
-  if (transaction.type === "cash_top_up" && pettyCashReconciliations.some((reconciliation) =>
-    reconciliation.reconciliationDate >= transaction.transactionDate
-      || reconciliation.reconciliationDate >= proposedDate
-  )) {
-    return "This top-up affects a saved cash count. Void it and record a corrected top-up instead.";
+  if (transaction.sourceInvoiceId || transaction.sourceDirectPurchaseId) {
+    return "A linked petty cash payment cannot be edited separately.";
   }
   return "";
 }
@@ -2751,7 +3729,7 @@ function renderPettyCash() {
   if (!reconciliations.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     cell.className = "empty-state";
     cell.textContent = opening ? "No cash counts yet. Reconcile your cash to compare the physical count." : "Set an opening cash balance to start reconciliation.";
     row.appendChild(cell);
@@ -2764,6 +3742,7 @@ function renderPettyCash() {
         formatOrderMoney(reconciliation.expectedCash, reconciliation.currency),
         formatOrderMoney(reconciliation.countedCash, reconciliation.currency),
         pettyCashVarianceLabel(reconciliation.variance, reconciliation.currency),
+        pettyCashDenominationSummary(reconciliation.denominationCounts),
         reconciliation.notes || "—"
       ].forEach((value) => {
         const cell = document.createElement("td");
@@ -2794,6 +3773,7 @@ function renderPettyCash() {
       const row = document.createElement("tr");
       const details = transaction.type === "expense"
         ? transaction.payee + " · " + transaction.description
+          + (transaction.sourceInvoiceId || transaction.sourceDirectPurchaseId ? " · Linked purchase" : "")
         : transaction.type === "opening_balance"
           ? "Starting cash balance"
           : "Cash added to fund";
@@ -2801,7 +3781,9 @@ function renderPettyCash() {
         purchaseOrderDateLabel(transaction.transactionDate),
         pettyCashTransactionTypeLabel(transaction.type),
         details,
-        transaction.category || "—",
+        transaction.type === "expense"
+          ? expenseCategoryLabel(transaction.mainCategory, transaction.category)
+          : "",
         transaction.paymentMethod,
         formatOrderMoney(transaction.amount, transaction.currency),
         [transaction.reference, transaction.notes].filter(Boolean).join(" · ") || "—"
@@ -2818,30 +3800,46 @@ function renderPettyCash() {
       row.appendChild(statusCell);
       const actionsCell = document.createElement("td");
       actionsCell.className = "petty-cash-row-actions";
-      if (transaction.status === "Active") {
-        if (["opening_balance", "cash_top_up"].includes(transaction.type)) {
+      const linkedPurchasePayment = Boolean(transaction.sourceInvoiceId || transaction.sourceDirectPurchaseId);
+      if (linkedPurchasePayment) {
+        const linkedLabel = document.createElement("span");
+        linkedLabel.className = "status " + (transaction.status === "Active" ? "active" : "voided");
+        linkedLabel.textContent = transaction.status === "Active" ? "Linked" : "Voided link";
+        linkedLabel.title = transaction.status === "Active"
+          ? "Undo this payment to void it and restore the linked invoice status."
+          : "This voided linked transaction is retained for the audit trail.";
+        actionsCell.appendChild(linkedLabel);
+        if (canManage && transaction.status === "Active") {
+          const undoButton = document.createElement("button");
+          undoButton.className = "secondary-button danger-button";
+          undoButton.type = "button";
+          undoButton.dataset.undoLinkedPettyCashId = transaction.id;
+          undoButton.textContent = "Undo payment";
+          undoButton.title = "Void this payment and restore the linked invoice status";
+          actionsCell.appendChild(undoButton);
+        }
+      } else if (transaction.status === "Active") {
+        if (["opening_balance", "cash_top_up", "expense"].includes(transaction.type)) {
           const editButton = document.createElement("button");
           editButton.className = "secondary-button";
           editButton.type = "button";
           editButton.dataset.editPettyCashId = transaction.id;
           editButton.textContent = "Edit";
           const editRestriction = pettyCashTransactionEditRestriction(transaction);
-          editButton.disabled = !canManage || Boolean(editRestriction);
-          editButton.title = editRestriction || (!canManage ? "Only workspace managers can edit this transaction." : "");
+          editButton.disabled = Boolean(editRestriction);
+          editButton.title = editRestriction || "Edit this petty cash transaction";
           actionsCell.appendChild(editButton);
         }
-        const voidButton = document.createElement("button");
-        voidButton.className = "secondary-button danger-button";
-        voidButton.type = "button";
-        voidButton.dataset.voidPettyCashId = transaction.id;
-        voidButton.textContent = "Void";
-        voidButton.disabled = !canManage || !canVoidPettyCashOpening(transaction);
-        voidButton.title = transaction.type === "opening_balance" && !canVoidPettyCashOpening(transaction)
-          ? "The opening cash balance cannot be voided after transactions or reconciliations exist."
-          : "";
-        actionsCell.appendChild(voidButton);
-      } else {
-        actionsCell.textContent = "—";
+      }
+      if (!linkedPurchasePayment) {
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "secondary-button danger-button";
+        deleteButton.type = "button";
+        deleteButton.dataset.deletePettyCashId = transaction.id;
+        deleteButton.textContent = "Delete";
+        deleteButton.disabled = false;
+        deleteButton.title = "Delete this petty cash transaction";
+        actionsCell.appendChild(deleteButton);
       }
       row.appendChild(actionsCell);
       if (transaction.status === "Voided") row.classList.add("voided-row");
@@ -2916,7 +3914,7 @@ function openPettyCashTransactionDialog(type, transaction = null) {
   document.getElementById("petty-cash-expense-currency-field").hidden = true;
   form.elements.openingCurrency.required = isOpening;
   document.getElementById("petty-cash-transaction-title").textContent = transaction
-    ? "Edit " + (isOpening ? "opening cash balance" : "cash top-up")
+    ? "Edit " + (isOpening ? "opening cash balance" : isExpense ? "expense" : "cash top-up")
     : isOpening ? "Set opening cash balance" : isExpense ? "Record expense" : "Add cash top-up";
   document.getElementById("petty-cash-transaction-help").textContent = isOpening
     ? "Enter how much cash you are starting with and the date you begin tracking."
@@ -2931,7 +3929,20 @@ function openPettyCashTransactionDialog(type, transaction = null) {
   suppliers.slice().sort((left, right) => left.name.localeCompare(right.name)).forEach((supplier) =>
     supplierSelect.add(new Option(supplier.name, supplier.id))
   );
+  populateExpenseCategorySelect(
+    form.elements.mainCategory,
+    form.elements.category,
+    transaction && isExpense ? transaction.mainCategory : "",
+    transaction && isExpense ? transaction.category : ""
+  );
+  if (transaction && isExpense) {
+    supplierSelect.value = transaction.supplierId || "";
+    form.elements.payee.value = transaction.payee;
+    form.elements.description.value = transaction.description;
+    form.elements.paymentMethod.value = transaction.paymentMethod;
+  }
   form.elements.payee.required = isExpense;
+  form.elements.mainCategory.required = isExpense;
   form.elements.category.required = isExpense;
   form.elements.description.required = isExpense;
   form.elements.paymentMethod.required = isExpense;
@@ -2943,11 +3954,18 @@ function openPettyCashTransactionDialog(type, transaction = null) {
 function updatePettyCashReconciliationPreview() {
   const opening = pettyCashOpeningBalance();
   const date = document.getElementById("petty-cash-reconciliation-date").value;
-  const countedText = document.getElementById("petty-cash-counted-amount").value;
+  const countedInput = document.getElementById("petty-cash-counted-amount");
+  const denominationFields = document.getElementById("petty-cash-denomination-fields");
   const preview = document.getElementById("petty-cash-reconciliation-preview");
+  const denominationCounts = denominationFields.hidden ? [] : updatePettyCashDenominationTotals();
+  const countedText = countedInput.value;
   if (!opening || !isValidDateOnly(date) || date < opening.transactionDate
     || date > localDateValue(new Date())) {
     preview.textContent = "Choose a valid count date on or after the opening balance.";
+    return;
+  }
+  if (!denominationFields.hidden && !denominationCounts) {
+    preview.textContent = "Enter at least one whole, non-negative AED denomination quantity.";
     return;
   }
   const expected = calculateExpectedPettyCash(date);
@@ -3031,7 +4049,7 @@ function updatePurchaseOrderFormState() {
   ].forEach((id) => {
     document.getElementById(id).disabled = !canEditDetails;
   });
-  document.querySelectorAll("#purchase-order-items input, #purchase-order-items button").forEach((input) => {
+  document.querySelectorAll("#purchase-order-items input, #purchase-order-items select, #purchase-order-items button").forEach((input) => {
     input.disabled = !canEditDetails;
   });
   document.getElementById("add-purchase-order-item").disabled =
@@ -3077,6 +4095,22 @@ function addPurchaseOrderItem(item) {
   }
   const row = document.createElement("div");
   row.className = "po-item-row";
+  const mainCategory = document.createElement("select");
+  mainCategory.className = "form-input";
+  mainCategory.required = true;
+  mainCategory.setAttribute("aria-label", "Main category");
+  mainCategory.dataset.itemField = "mainCategory";
+  const category = document.createElement("select");
+  category.className = "form-input";
+  category.required = true;
+  category.setAttribute("aria-label", "Expense line item");
+  category.dataset.itemField = "category";
+  populateExpenseCategorySelect(
+    mainCategory,
+    category,
+    item && item.mainCategory ? item.mainCategory : "",
+    item && item.category ? item.category : ""
+  );
   const description = document.createElement("input");
   description.className = "form-input";
   description.type = "text";
@@ -3117,7 +4151,7 @@ function addPurchaseOrderItem(item) {
   remove.type = "button";
   remove.textContent = "×";
   remove.setAttribute("aria-label", "Remove line item");
-  row.append(description, quantity, unitPrice, lineTotal, remove);
+  row.append(mainCategory, category, description, quantity, unitPrice, lineTotal, remove);
   container.appendChild(row);
   updatePurchaseOrderFormState();
 }
@@ -3277,6 +4311,7 @@ function printPurchaseOrderLpo(orderId) {
     [
       String(index + 1),
       item.description,
+      expenseCategoryLabel(item.mainCategory, item.category),
       Number(item.quantity).toLocaleString("en", { maximumFractionDigits: 3 }),
       purchaseOrderLpoAmount(item.unitPrice),
       purchaseOrderLpoAmount(purchaseOrderItemTotal(item))
@@ -3334,15 +4369,22 @@ function addDirectPurchaseItem(item) {
   }
   const row = document.createElement("div");
   row.className = "direct-purchase-item-row";
-  const category = document.createElement("input");
+  const mainCategory = document.createElement("select");
+  mainCategory.className = "form-input";
+  mainCategory.required = true;
+  mainCategory.setAttribute("aria-label", "Main category");
+  mainCategory.dataset.directItemField = "mainCategory";
+  const category = document.createElement("select");
   category.className = "form-input";
-  category.type = "text";
-  category.maxLength = 100;
   category.required = true;
-  category.placeholder = "Category";
-  category.setAttribute("aria-label", "Line item category");
+  category.setAttribute("aria-label", "Expense line item");
   category.dataset.directItemField = "category";
-  category.value = item && item.category !== undefined ? item.category : "";
+  populateExpenseCategorySelect(
+    mainCategory,
+    category,
+    item && item.mainCategory ? item.mainCategory : "",
+    item && item.category ? item.category : ""
+  );
   const description = document.createElement("input");
   description.className = "form-input";
   description.type = "text";
@@ -3383,7 +4425,7 @@ function addDirectPurchaseItem(item) {
   remove.type = "button";
   remove.textContent = "×";
   remove.setAttribute("aria-label", "Remove line item");
-  row.append(category, description, quantity, unitPrice, lineTotal, remove);
+  row.append(mainCategory, category, description, quantity, unitPrice, lineTotal, remove);
   container.appendChild(row);
 }
 
@@ -3398,15 +4440,22 @@ function openDirectPurchaseDialog(purchase, supplierId) {
   }
   const form = document.getElementById("direct-purchase-form");
   form.reset();
+  form.querySelectorAll("input, select, textarea, button")
+    .forEach((control) => { control.disabled = false; });
+  document.getElementById("save-direct-purchase").hidden = false;
+  document.getElementById("cancel-direct-purchase").textContent = "Cancel";
   editingDirectPurchaseId = purchase ? purchase.id : null;
   const linkedInvoice = purchase
     ? invoices.find((invoice) => invoice.directPurchaseId === purchase.id)
     : null;
+  const cashPayment = purchase ? pettyCashPaymentForDirectPurchase(purchase) : null;
   document.getElementById("direct-purchase-dialog-title").textContent =
-    purchase ? "Edit direct purchase" : "Record direct purchase";
-  document.getElementById("direct-purchase-help").textContent = linkedInvoice
-    ? "This purchase has a linked invoice. Supplier and currency are locked to keep the records matched."
-    : "Use this for a purchase made without a PO. Avoid recording the same purchase again in monthly spend.";
+    purchase ? cashPayment ? "Direct purchase" : "Edit direct purchase" : "Record direct purchase";
+  document.getElementById("direct-purchase-help").textContent = cashPayment
+    ? "This purchase is linked to a petty cash payment dated " + purchaseOrderDateLabel(cashPayment.transactionDate) + ". Its details are read-only."
+    : linkedInvoice
+      ? "This purchase has a linked invoice. Supplier and currency are locked to keep the records matched."
+      : "Use this for a purchase made without a PO. Avoid recording the same purchase again in monthly spend.";
   const supplierSelect = document.getElementById("direct-purchase-supplier");
   supplierSelect.replaceChildren();
   const placeholder = document.createElement("option");
@@ -3445,6 +4494,15 @@ function openDirectPurchaseDialog(purchase, supplierId) {
   itemContainer.replaceChildren();
   (purchase ? purchase.items : [{}]).forEach(addDirectPurchaseItem);
   updateDirectPurchaseTotals();
+  if (cashPayment) {
+    form.querySelectorAll("input, select, textarea, #add-direct-purchase-item, .po-remove-item")
+      .forEach((control) => { control.disabled = true; });
+    document.getElementById("save-direct-purchase").hidden = true;
+    document.getElementById("cancel-direct-purchase").textContent = "Close";
+  } else {
+    document.getElementById("save-direct-purchase").hidden = false;
+    document.getElementById("cancel-direct-purchase").textContent = "Cancel";
+  }
   directPurchaseDialog.showModal();
 }
 
@@ -3548,6 +4606,10 @@ function openInvoiceDialog(invoice, directPurchase) {
   const linkedPurchase = directPurchase || (invoice && invoice.directPurchaseId
     ? directPurchases.find((item) => item.id === invoice.directPurchaseId)
     : null);
+  const pettyCashPayment = invoice
+    ? pettyCashPaymentForInvoice(invoice)
+      || (linkedPurchase && pettyCashPaymentForDirectPurchase(linkedPurchase))
+    : null;
   const directPurchaseId = invoice
     ? invoice.directPurchaseId
     : linkedPurchase ? linkedPurchase.id : "";
@@ -3593,7 +4655,8 @@ function openInvoiceDialog(invoice, directPurchase) {
       const line = document.createElement("div");
       line.className = "invoice-linked-purchase-item";
       const description = document.createElement("span");
-      description.textContent = item.description + " × " + item.quantity + " · " + item.category;
+      description.textContent = item.description + " × " + item.quantity + " · "
+        + expenseCategoryLabel(item.mainCategory, item.category);
       const amount = document.createElement("span");
       amount.textContent = formatOrderMoney(item.lineTotal, linkedPurchase.currency);
       line.append(description, amount);
@@ -3615,11 +4678,18 @@ function openInvoiceDialog(invoice, directPurchase) {
   purchaseOrderSelect.disabled = !!directPurchaseId;
   document.getElementById("invoice-status-field").hidden = !invoice;
   document.getElementById("invoice-status").value = invoice ? invoice.status : "Received";
-  document.getElementById("invoice-help").textContent = linkedPurchase
+  document.getElementById("invoice-help").textContent = pettyCashPayment
+    ? invoice && pettyCashPayment.sourceInvoiceId === invoice.id
+      ? "Paid from petty cash on " + purchaseOrderDateLabel(pettyCashPayment.transactionDate)
+        + ". This invoice is linked to the cash transaction and is read-only."
+      : "The linked direct purchase has a petty cash payment dated "
+        + purchaseOrderDateLabel(pettyCashPayment.transactionDate)
+        + ". Link that payment to this invoice; the invoice is read-only until linked."
+    : linkedPurchase
     ? "Linked to the direct purchase dated " + purchaseOrderDateLabel(linkedPurchase.purchaseDate)
       + ". Purchase details are shown below and the amount is prefilled as a starting point. Confirm the amount against the invoice, then enter its invoice number, due date, and actual VAT. The linked invoice will not add to spending again."
     : "Enter the invoice amounts as shown. Choose whether VAT is separate or already included in the total.";
-  const canEdit = canManageSuppliers();
+  const canEdit = canManageSuppliers() && !pettyCashPayment;
   document.querySelectorAll("#invoice-form .form-input").forEach((input) => {
     input.disabled = !canEdit;
   });
@@ -3878,10 +4948,44 @@ function reportDownloadDate() {
   return localDateValue(new Date());
 }
 
-function buildPettyCashReportData(period) {
-  const monthSet = new Set(monthRange(period));
+function initializePettyCashReportRange() {
+  const fromInput = document.getElementById("petty-cash-report-from");
+  const toInput = document.getElementById("petty-cash-report-to");
+  if (fromInput.value && toInput.value) return;
+  const today = new Date();
+  const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  if (!fromInput.value) fromInput.value = localDateValue(firstOfMonth);
+  if (!toInput.value) toInput.value = localDateValue(today);
+  toInput.max = localDateValue(today);
+}
+
+function pettyCashReportRange() {
+  const fromDate = document.getElementById("petty-cash-report-from").value;
+  const toDate = document.getElementById("petty-cash-report-to").value;
+  if (!isValidDateOnly(fromDate) || !isValidDateOnly(toDate)) {
+    throw new Error("Choose both a from date and a to date.");
+  }
+  if (fromDate > toDate) {
+    throw new Error("The from date cannot be after the to date.");
+  }
+  return { fromDate, toDate };
+}
+
+function buildPettyCashReportData(period, toDate) {
+  let startDate;
+  let endDate;
+  if (typeof period === "string" && typeof toDate === "string") {
+    startDate = period;
+    endDate = toDate;
+  } else {
+    const months = monthRange(period);
+    startDate = months[0] + "-01";
+    const lastMonth = months[months.length - 1];
+    const [year, month] = lastMonth.split("-").map(Number);
+    endDate = localDateValue(new Date(year, month, 0));
+  }
   const transactions = pettyCashTransactions.filter((transaction) =>
-    monthSet.has(transaction.transactionDate.slice(0, 7))
+    transaction.transactionDate >= startDate && transaction.transactionDate <= endDate
   ).sort((left, right) =>
     left.transactionDate.localeCompare(right.transactionDate)
     || pettyCashTransactionTypeLabel(left.type).localeCompare(pettyCashTransactionTypeLabel(right.type))
@@ -3893,7 +4997,9 @@ function buildPettyCashReportData(period) {
     transaction.type === "expense"
       ? transaction.description
       : transaction.type === "opening_balance" ? "Starting cash balance" : "Cash added to fund",
-    transaction.category,
+    transaction.type === "expense"
+      ? expenseCategoryLabel(transaction.mainCategory, transaction.category)
+      : "",
     transaction.paymentMethod,
     transaction.currency,
     transaction.amount,
@@ -3902,7 +5008,7 @@ function buildPettyCashReportData(period) {
     transaction.notes
   ]);
   const reconciliationRows = pettyCashReconciliations.filter((reconciliation) =>
-    monthSet.has(reconciliation.reconciliationDate.slice(0, 7))
+    reconciliation.reconciliationDate >= startDate && reconciliation.reconciliationDate <= endDate
   ).sort((left, right) =>
     left.reconciliationDate.localeCompare(right.reconciliationDate)
   ).map((reconciliation) => [
@@ -3912,25 +5018,33 @@ function buildPettyCashReportData(period) {
     reconciliation.countedCash,
     reconciliation.variance,
     pettyCashVarianceLabel(reconciliation.variance, reconciliation.currency),
+    pettyCashDenominationSummary(reconciliation.denominationCounts),
     reconciliation.notes
   ]);
   return { transactions, transactionRows, reconciliationRows };
 }
 
 function renderPettyCashReport() {
-  const period = Number(document.getElementById("petty-cash-report-period").value) === 12 ? 12 : 6;
-  const reportData = buildPettyCashReportData(period);
+  initializePettyCashReportRange();
+  let range;
+  try {
+    range = pettyCashReportRange();
+  } catch (error) {
+    showToast(error.message);
+    return;
+  }
+  const reportData = buildPettyCashReportData(range.fromDate, range.toDate);
   renderReportRows("petty-cash-report-rows", "petty-cash-report-count",
     reportData.transactionRows.slice().reverse(), 11, "transactions", [
       (value) => purchaseOrderDateLabel(value), null, null, null, null, null, null,
       (value, row) => formatOrderMoney(Number(value), row[6]), null, null, null
     ]);
   renderReportRows("petty-cash-report-reconciliation-rows", "petty-cash-report-reconciliation-count",
-    reportData.reconciliationRows.slice().reverse(), 7, "reconciliations", [
+    reportData.reconciliationRows.slice().reverse(), 8, "reconciliations", [
       (value) => purchaseOrderDateLabel(value), null,
       (value, row) => formatOrderMoney(Number(value), row[1]),
       (value, row) => formatOrderMoney(Number(value), row[1]),
-      (value, row) => formatOrderMoney(Number(value), row[1]), null, null
+      (value, row) => formatOrderMoney(Number(value), row[1]), null, null, null
     ]);
   document.getElementById("download-petty-cash-report").disabled = !pettyCashDataReady;
 }
@@ -3940,22 +5054,28 @@ function downloadPettyCashReport() {
     showToast("Petty Cash data is unavailable. Refresh after the shared database setup is checked.");
     return;
   }
+  let range;
+  try {
+    range = pettyCashReportRange();
+  } catch (error) {
+    showToast(error.message);
+    return;
+  }
   if (!window.XLSX) {
     showToast("The Excel report tool could not load. Check your internet connection and try again.");
     return;
   }
-  const period = Number(document.getElementById("petty-cash-report-period").value) === 12 ? 12 : 6;
-  const data = buildPettyCashReportData(period);
+  const data = buildPettyCashReportData(range.fromDate, range.toDate);
   const workbook = window.XLSX.utils.book_new();
   appendReportSheet(workbook, window.XLSX, "Petty Cash",
-    ["Date", "Type", "Payee", "Description", "Category", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"],
+    ["Date", "Type", "Payee", "Description", "Main Category / Expense Line Item", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"],
     data.transactionRows);
   appendReportSheet(workbook, window.XLSX, "Cash Reconciliations",
-    ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Notes"],
+    ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Denomination count", "Notes"],
     data.reconciliationRows);
   window.XLSX.writeFile(
     workbook,
-    "vendora-petty-cash-report-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
+    "vendora-petty-cash-report-" + range.fromDate + "-to-" + range.toDate + ".xlsx"
   );
   showToast("Petty Cash Excel report downloaded.");
 }
@@ -3981,24 +5101,25 @@ function buildReportsData(period) {
     return purchase.items.map((item) => [
       purchase.purchaseDate.slice(0, 7),
       supplier ? supplier.name : "Supplier not found",
-      item.category,
+      expenseCategoryLabel(item.mainCategory, item.category),
       "Direct purchase",
       purchase.currency,
       item.lineTotal,
-      ""
+      pettyCashPaymentForDirectPurchase(purchase) ? "Cash · Petty Cash" : ""
     ]);
   });
   const pettyCashReport = buildPettyCashReportData(period);
   const periodPettyCashTransactions = pettyCashReport.transactions;
   const activePettyCashExpenses = periodPettyCashTransactions.filter((transaction) =>
     transaction.type === "expense" && transaction.status === "Active"
+      && !transaction.sourceDirectPurchaseId
   );
   const pettySpendRows = activePettyCashExpenses.map((transaction) => {
     const supplier = suppliers.find((item) => item.id === transaction.supplierId);
     return [
       transaction.transactionDate.slice(0, 7),
       supplier ? supplier.name : transaction.payee || "Unassigned payee",
-      transaction.category,
+      expenseCategoryLabel(transaction.mainCategory, transaction.category),
       "Petty cash",
       transaction.currency,
       transaction.amount,
@@ -4018,12 +5139,15 @@ function buildReportsData(period) {
       purchase.purchaseDate,
       supplier ? supplier.name : "Supplier not found",
       purchase.items.map((item) => item.description).join("; "),
-      Array.from(new Set(purchase.items.map((item) => item.category))).join(", "),
+      Array.from(new Set(purchase.items.map((item) =>
+        expenseCategoryLabel(item.mainCategory, item.category)
+      ))).join(", "),
       linkedInvoice ? linkedInvoice.invoiceNumber : purchase.invoiceNumber,
       linkedInvoice ? linkedInvoice.vatAmount : null,
       purchase.reference,
       purchase.currency,
-      purchase.totalAmount
+      purchase.totalAmount,
+      pettyCashPaymentForDirectPurchase(purchase) ? "Paid from petty cash" : "—"
     ];
   }).sort((left, right) => left[0].localeCompare(right[0]) || left[1].localeCompare(right[1]));
   const periodInvoices = invoices.filter((invoice) => monthSet.has(invoice.invoiceDate.slice(0, 7)));
@@ -4039,7 +5163,9 @@ function buildReportsData(period) {
       invoice.invoiceDate,
       invoice.dueDate,
       reference,
-      invoiceIsOverdue(invoice) ? "Overdue" : invoice.status,
+      pettyCashPaymentForInvoice(invoice)
+        ? "Paid · Petty Cash"
+        : invoiceIsOverdue(invoice) ? "Overdue" : invoice.status,
       invoice.subtotal,
       invoice.vatAmount,
       invoice.currency,
@@ -4070,7 +5196,9 @@ function buildReportsData(period) {
     const key = purchase.supplierId + "\u0000" + purchase.currency;
     supplierSpend.set(key, (supplierSpend.get(key) || 0) + item.lineTotal);
   }));
-  activePettyCashExpenses.filter((transaction) => transaction.supplierId).forEach((transaction) => {
+  activePettyCashExpenses.filter((transaction) =>
+    transaction.supplierId && !transaction.sourceDirectPurchaseId
+  ).forEach((transaction) => {
     const key = transaction.supplierId + "\u0000" + transaction.currency;
     supplierSpend.set(key, (supplierSpend.get(key) || 0) + transaction.amount);
   });
@@ -4147,11 +5275,11 @@ function renderReports() {
     (value) => monthLabel(value) + " " + value.slice(0, 4), null, null, null, null,
     (value, row) => formatOrderMoney(Number(value), row[4]), null
   ]);
-  renderReportRows("report-direct-rows", "report-direct-table-count", data.directRows, 9, "purchases", [
+  renderReportRows("report-direct-rows", "report-direct-table-count", data.directRows, 10, "purchases", [
     null, null, null, null, null,
     (value, row) => value === "—" ? value : formatOrderMoney(Number(value), row[7]),
     null, null,
-    (value, row) => formatOrderMoney(Number(value), row[7])
+    (value, row) => formatOrderMoney(Number(value), row[7]), null
   ]);
   renderReportRows("report-invoice-rows", "report-invoice-count", data.invoiceRows, 10, "invoices", [
     null, null, null, null, null, null,
@@ -4192,9 +5320,9 @@ function downloadReportsWorkbook() {
   const data = buildReportsData(period);
   const workbook = window.XLSX.utils.book_new();
   appendReportSheet(workbook, window.XLSX, "Monthly Spend",
-    ["Month", "Supplier / payee", "Category", "Source", "Currency", "Amount", "Payment method"], data.spendRows);
+    ["Month", "Supplier / payee", "Main Category / Expense Line Item", "Source", "Currency", "Amount", "Payment method"], data.spendRows);
   appendReportSheet(workbook, window.XLSX, "Direct Purchases",
-    ["Date", "Supplier", "Items", "Categories", "Invoice number", "Invoice VAT", "Reference", "Currency", "Total"], data.directRows);
+    ["Date", "Supplier", "Items", "Main Category / Expense Line Item", "Invoice number", "Invoice VAT", "Reference", "Currency", "Total", "Petty cash payment"], data.directRows);
   appendReportSheet(workbook, window.XLSX, "Invoices",
     ["Invoice number", "Supplier", "Invoice date", "Due date", "Purchase reference", "Status", "Subtotal", "VAT", "Currency", "Total"], data.invoiceRows);
   appendReportSheet(workbook, window.XLSX, "Purchase Orders",
@@ -4202,9 +5330,10 @@ function downloadReportsWorkbook() {
   appendReportSheet(workbook, window.XLSX, "Supplier Summary",
     ["Supplier code", "Supplier", "Category", "Status", "Risk", "Currency", "Period spend"], data.supplierRows);
   appendReportSheet(workbook, window.XLSX, "Petty Cash",
-    ["Date", "Type", "Payee", "Description", "Category", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"], data.pettyCashRows);
+    ["Date", "Type", "Payee", "Description", "Main Category / Expense Line Item", "Payment method", "Currency", "Amount", "Status", "Reference", "Notes"], data.pettyCashRows);
   appendReportSheet(workbook, window.XLSX, "Cash Reconciliations",
-    ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Notes"], data.reconciliationRows);
+    ["Date", "Currency", "Expected cash", "Cash counted", "Variance", "Result", "Denomination count", "Notes"],
+    data.reconciliationRows);
   window.XLSX.writeFile(
     workbook,
     "vendora-procurement-reports-last-" + period + "-months-" + reportDownloadDate() + ".xlsx"
@@ -4246,7 +5375,7 @@ function downloadMonthlySpendReport() {
       month: purchase.purchaseDate.slice(0, 7),
       date: purchase.purchaseDate,
       supplier: supplier ? supplier.name : "Supplier not found",
-      category: item.category,
+      category: expenseCategoryLabel(item.mainCategory, item.category),
       source: "Direct purchase",
       description: item.description,
       reference: purchase.reference,
@@ -4262,7 +5391,7 @@ function downloadMonthlySpendReport() {
       month: transaction.transactionDate.slice(0, 7),
       date: transaction.transactionDate,
       supplier: supplier ? supplier.name : transaction.payee || "Unassigned payee",
-      category: transaction.category,
+      category: expenseCategoryLabel(transaction.mainCategory, transaction.category),
       source: "Petty cash",
       description: transaction.description,
       reference: transaction.reference,
@@ -4292,7 +5421,7 @@ function downloadMonthlySpendReport() {
     ...(summaryRows.length ? summaryRows : [["No spend recorded for this period", "", ""]])
   ]);
   const detailSheet = window.XLSX.utils.aoa_to_sheet([
-    ["Month", "Date", "Supplier / payee", "Category", "Source", "Description", "Reference", "Currency", "Amount", "Payment method"],
+    ["Month", "Date", "Supplier / payee", "Main Category / Expense Line Item", "Source", "Description", "Reference", "Currency", "Amount", "Payment method"],
     ...(detailRows.length ? detailRows.map((entry) => [
       entry.month, entry.date, entry.supplier, entry.category, entry.source,
       entry.description, entry.reference, entry.currency, entry.amount, entry.paymentMethod
@@ -4481,7 +5610,7 @@ function validateCloudWorkspaceBackup(backup) {
   const purchaseIds = ids(data.directPurchases, "direct purchase");
   const orderIds = ids(data.purchaseOrders, "purchase order");
   const contractIds = ids(contractRecords, "contract");
-  ids(data.invoices, "invoice");
+  const invoiceIds = ids(data.invoices, "invoice");
   ids(data.pettyCashTransactions, "petty cash transaction");
   ids(data.pettyCashReconciliations, "cash reconciliation");
   const requireSupplier = (supplierId, label) => {
@@ -4528,6 +5657,19 @@ function validateCloudWorkspaceBackup(backup) {
   });
   data.pettyCashTransactions.forEach((transaction) => {
     if (transaction && transaction.supplierId) requireSupplier(transaction.supplierId, "petty cash transaction");
+    if (transaction && transaction.sourceInvoiceId && !invoiceIds.has(transaction.sourceInvoiceId)) {
+      throw new Error("A petty cash payment in this backup refers to a missing invoice.");
+    }
+    if (transaction && transaction.sourceDirectPurchaseId
+      && !purchaseIds.has(transaction.sourceDirectPurchaseId)) {
+      throw new Error("A petty cash payment in this backup refers to a missing direct purchase.");
+    }
+    if (transaction && transaction.sourceInvoiceId && transaction.sourceDirectPurchaseId) {
+      const invoice = data.invoices.find((item) => item.id === transaction.sourceInvoiceId);
+      if (!invoice || invoice.directPurchaseId !== transaction.sourceDirectPurchaseId) {
+        throw new Error("A petty cash payment in this backup links an invoice to the wrong direct purchase.");
+      }
+    }
   });
   normalizeCompanySettings(data.companySettings);
   return {
@@ -4955,7 +6097,8 @@ invoiceStatusFilter.addEventListener("change", renderInvoices);
 document.getElementById("reports-period").addEventListener("change", renderReports);
 document.getElementById("download-reports-excel").addEventListener("click", downloadReportsWorkbook);
 document.getElementById("print-reports").addEventListener("click", printReports);
-document.getElementById("petty-cash-report-period").addEventListener("change", renderPettyCashReport);
+document.getElementById("petty-cash-report-from").addEventListener("change", renderPettyCashReport);
+document.getElementById("petty-cash-report-to").addEventListener("change", renderPettyCashReport);
 document.getElementById("download-petty-cash-report").addEventListener("click", downloadPettyCashReport);
 document.getElementById("company-settings-logo-file").addEventListener("change", async (event) => {
   const file = event.currentTarget.files[0];
@@ -4987,6 +6130,10 @@ document.getElementById("company-settings-form").addEventListener("submit", asyn
     showToast("Only workspace managers and admins can change company settings.");
     return;
   }
+  if (!expenseCategoryMappingsMatchSaved()) {
+    showToast("Save or discard the expense category changes before saving company settings.");
+    return;
+  }
   const form = event.currentTarget;
   let normalized;
   try {
@@ -4999,7 +6146,8 @@ document.getElementById("company-settings-form").addEventListener("submit", asyn
       vatTrn: form.elements.vatTrn.value,
       logoDataUrl: companyLogoDraftDataUrl === undefined
         ? companySettings.logoDataUrl
-        : companyLogoDraftDataUrl
+        : companyLogoDraftDataUrl,
+      expenseCategoryMappings: companySettings.expenseCategoryMappings
     });
   } catch (error) {
     showToast(error.message || "Check the company details and try again.");
@@ -5015,6 +6163,105 @@ document.getElementById("company-settings-form").addEventListener("submit", asyn
     showToast(dataMode === "cloud"
       ? "Could not save company settings. Check the updated Supabase SQL, your connection, and account permissions."
       : "Could not save company settings in this browser. Check available storage and try again.");
+  }
+});
+document.getElementById("expense-category-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!canManageSuppliers()) {
+    showToast("Only workspace managers and admins can manage expense categories.");
+    return;
+  }
+  const mainCategory = document.getElementById("expense-main-category-input").value.trim();
+  const expenseLineItem = document.getElementById("expense-line-item-input").value.trim();
+  if (!mainCategory || mainCategory.length > 100 || !expenseLineItem || expenseLineItem.length > 100) {
+    showToast("Enter a main category and an expense line item, each between 1 and 100 characters.");
+    return;
+  }
+  const duplicateIndex = expenseCategoryMappingsDraft.findIndex((mapping) =>
+    mapping.mainCategory.toLocaleLowerCase() === mainCategory.toLocaleLowerCase()
+    && mapping.expenseLineItem.toLocaleLowerCase() === expenseLineItem.toLocaleLowerCase()
+  );
+  if (duplicateIndex !== -1) {
+    showToast("That main category and expense line item pair is already in the list.");
+    return;
+  }
+  if (expenseCategoryMappingsDraft.length >= 500) {
+    showToast("You can save up to 500 category and line-item pairs.");
+    return;
+  }
+  expenseCategoryMappingsDraft.push({ mainCategory, expenseLineItem });
+  resetExpenseCategoryMappingForm();
+  renderExpenseCategories();
+});
+document.getElementById("expense-category-edit-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!canManageSuppliers()) {
+    showToast("Only workspace managers and admins can manage expense categories.");
+    return;
+  }
+  const index = editingExpenseCategoryMappingIndex;
+  if (index === null || !expenseCategoryMappingsDraft[index]) {
+    showToast("Select an expense category to edit.");
+    expenseCategoryEditDialog.close();
+    return;
+  }
+  const form = event.currentTarget;
+  const mainCategory = form.elements.mainCategory.value.trim();
+  const expenseLineItem = form.elements.expenseLineItem.value.trim();
+  if (!mainCategory || mainCategory.length > 100 || !expenseLineItem || expenseLineItem.length > 100) {
+    showToast("Enter a main category and an expense line item, each between 1 and 100 characters.");
+    return;
+  }
+  const duplicateIndex = expenseCategoryMappingsDraft.findIndex((mapping) =>
+    mapping.mainCategory.toLocaleLowerCase() === mainCategory.toLocaleLowerCase()
+    && mapping.expenseLineItem.toLocaleLowerCase() === expenseLineItem.toLocaleLowerCase()
+  );
+  if (duplicateIndex !== -1 && duplicateIndex !== index) {
+    showToast("That main category and expense line item pair is already in the list.");
+    return;
+  }
+  expenseCategoryMappingsDraft[index] = { mainCategory, expenseLineItem };
+  expenseCategoryEditDialog.close();
+  renderExpenseCategories();
+});
+expenseCategoryEditDialog.addEventListener("close", () => {
+  editingExpenseCategoryMappingIndex = null;
+  document.getElementById("expense-category-edit-form").reset();
+});
+document.getElementById("expense-category-list").addEventListener("click", (event) => {
+  if (!canManageSuppliers()) return;
+  const editButton = event.target.closest("button[data-edit-expense-category-mapping]");
+  if (editButton) {
+    beginEditingExpenseCategoryMapping(Number(editButton.dataset.editExpenseCategoryMapping));
+    return;
+  }
+  const removeButton = event.target.closest("button[data-remove-expense-category-mapping]");
+  if (removeButton) discardExpenseCategoryMapping(Number(removeButton.dataset.removeExpenseCategoryMapping));
+});
+document.getElementById("close-expense-category-edit").addEventListener("click", () =>
+  expenseCategoryEditDialog.close()
+);
+document.getElementById("cancel-expense-category-edit").addEventListener("click", () =>
+  expenseCategoryEditDialog.close()
+);
+document.getElementById("save-expense-categories").addEventListener("click", async () => {
+  if (!canManageSuppliers()) {
+    showToast("Only workspace managers and admins can manage expense categories.");
+    return;
+  }
+  const saveButton = document.getElementById("save-expense-categories");
+  saveButton.disabled = true;
+  try {
+    companySettings = await persistExpenseCategoryMappings(expenseCategoryMappingsDraft);
+    renderAll();
+    showToast("Expense category list saved.");
+  } catch (error) {
+    console.error("Could not save expense categories.", error);
+    showToast(dataMode === "cloud"
+      ? "Could not save expense categories. Check the updated Supabase SQL and your account permissions."
+      : "Could not save expense categories in this browser. Check available storage and try again.");
+  } finally {
+    renderExpenseCategories();
   }
 });
 document.getElementById("set-petty-cash-opening").addEventListener("click", () =>
@@ -5036,12 +6283,22 @@ document.getElementById("reconcile-petty-cash").addEventListener("click", () => 
   form.elements.reconciliationDate.value = localDateValue(new Date());
   form.elements.reconciliationDate.min = pettyCashOpeningDate();
   form.elements.reconciliationDate.max = localDateValue(new Date());
+  const denominationFields = document.getElementById("petty-cash-denomination-fields");
+  const countedAmount = document.getElementById("petty-cash-counted-amount");
+  const usesAedDenominations = pettyCashOpeningBalance().currency === "AED";
+  denominationFields.hidden = !usesAedDenominations;
+  countedAmount.readOnly = usesAedDenominations;
+  if (usesAedDenominations) {
+    renderPettyCashDenominationInputs();
+    updatePettyCashDenominationTotals();
+  }
   updatePettyCashReconciliationPreview();
   document.getElementById("petty-cash-reconciliation-dialog").showModal();
 });
 document.getElementById("petty-cash-payment-method").addEventListener("change", updatePettyCashExpenseCurrency);
 document.getElementById("petty-cash-reconciliation-date").addEventListener("change", updatePettyCashReconciliationPreview);
 document.getElementById("petty-cash-counted-amount").addEventListener("input", updatePettyCashReconciliationPreview);
+document.getElementById("petty-cash-denomination-rows").addEventListener("input", updatePettyCashReconciliationPreview);
 document.getElementById("contract-supplier").addEventListener("change", (event) => {
   const supplier = suppliers.find((item) => item.id === event.currentTarget.value);
   if (supplier && !document.getElementById("contract-currency").disabled) {
@@ -5086,6 +6343,11 @@ contractRows.addEventListener("click", async (event) => {
   }
 });
 directPurchaseRows.addEventListener("click", async (event) => {
+  const paymentButton = event.target.closest("button[data-pay-direct-purchase-id]");
+  if (paymentButton) {
+    openPettyCashSourcePaymentDialog("direct_purchase", paymentButton.dataset.payDirectPurchaseId);
+    return;
+  }
   const deleteButton = event.target.closest("button[data-delete-direct-purchase-id]");
   if (deleteButton) {
     const purchase = directPurchases.find((item) => item.id === deleteButton.dataset.deleteDirectPurchaseId);
@@ -5115,6 +6377,11 @@ directPurchaseRows.addEventListener("click", async (event) => {
   if (purchase) openDirectPurchaseDialog(purchase);
 });
 invoiceRows.addEventListener("click", async (event) => {
+  const paymentButton = event.target.closest("button[data-pay-invoice-id]");
+  if (paymentButton) {
+    openPettyCashSourcePaymentDialog("invoice", paymentButton.dataset.payInvoiceId);
+    return;
+  }
   const voidButton = event.target.closest("button[data-void-invoice-id]");
   if (voidButton) {
     const invoice = invoices.find((item) => item.id === voidButton.dataset.voidInvoiceId);
@@ -5244,6 +6511,18 @@ document.getElementById("close-direct-purchase").addEventListener("click", () =>
 document.getElementById("cancel-direct-purchase").addEventListener("click", () => directPurchaseDialog.close());
 document.getElementById("close-invoice").addEventListener("click", () => invoiceDialog.close());
 document.getElementById("cancel-invoice").addEventListener("click", () => invoiceDialog.close());
+document.getElementById("close-petty-cash-source-payment").addEventListener("click", () =>
+  document.getElementById("petty-cash-source-payment-dialog").close()
+);
+document.getElementById("cancel-petty-cash-source-payment").addEventListener("click", () =>
+  document.getElementById("petty-cash-source-payment-dialog").close()
+);
+document.getElementById("close-undo-petty-cash-payment").addEventListener("click", () =>
+  document.getElementById("undo-petty-cash-payment-dialog").close()
+);
+document.getElementById("cancel-undo-petty-cash-payment").addEventListener("click", () =>
+  document.getElementById("undo-petty-cash-payment-dialog").close()
+);
 document.getElementById("close-contract").addEventListener("click", () => contractDialog.close());
 document.getElementById("cancel-contract").addEventListener("click", () => contractDialog.close());
 document.getElementById("close-petty-cash-transaction").addEventListener("click", () =>
@@ -5258,6 +6537,9 @@ document.getElementById("close-petty-cash-reconciliation").addEventListener("cli
 document.getElementById("cancel-petty-cash-reconciliation").addEventListener("click", () =>
   document.getElementById("petty-cash-reconciliation-dialog").close()
 );
+expenseCategoryEditDialog.addEventListener("click", (event) => {
+  if (event.target === expenseCategoryEditDialog) expenseCategoryEditDialog.close();
+});
 dialog.addEventListener("click", (event) => {
   if (event.target === dialog) dialog.close();
 });
@@ -5295,6 +6577,9 @@ document.getElementById("petty-cash-transaction-dialog").addEventListener("click
   if (event.target === event.currentTarget) event.currentTarget.close();
 });
 document.getElementById("petty-cash-reconciliation-dialog").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
+document.getElementById("undo-petty-cash-payment-dialog").addEventListener("click", (event) => {
   if (event.target === event.currentTarget) event.currentTarget.close();
 });
 document.getElementById("spend-form").addEventListener("submit", async (event) => {
@@ -5357,6 +6642,7 @@ document.getElementById("direct-purchase-form").addEventListener("submit", async
     const quantityText = row.querySelector('[data-direct-item-field="quantity"]').value.trim();
     const unitPriceText = row.querySelector('[data-direct-item-field="unitPrice"]').value.trim();
     return {
+      mainCategory: row.querySelector('[data-direct-item-field="mainCategory"]').value.trim(),
       category: row.querySelector('[data-direct-item-field="category"]').value.trim(),
       description: row.querySelector('[data-direct-item-field="description"]').value.trim(),
       quantityText,
@@ -5369,17 +6655,19 @@ document.getElementById("direct-purchase-form").addEventListener("submit", async
     || !/^[A-Z]{3}$/.test(currency) || invoiceNumber.length > 100
     || reference.length > 100 || notes.length > 1000
     || items.length < 1 || items.length > 100 || items.some((item) =>
-      !item.category || item.category.length > 100
+      !item.mainCategory || item.mainCategory.length > 100
+      || !item.category || item.category.length > 100
       || !item.description || item.description.length > 200
       || !/^\d+(\.\d{1,3})?$/.test(item.quantityText)
       || !Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > 99999999999.999
       || !/^\d+(\.\d{1,2})?$/.test(item.unitPriceText)
       || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > 999999999999.99
     )) {
-    showToast("Enter a valid date and currency, then add 1 to 100 lines with a category, description, quantity, and rate.");
+    showToast("Enter a valid date and currency, then add 1 to 100 lines with a main category, expense line item, description, quantity, and rate.");
     return;
   }
-  const purchaseItems = items.map(({ category, description, quantity, unitPrice }) => ({
+  const purchaseItems = items.map(({ mainCategory, category, description, quantity, unitPrice }) => ({
+    mainCategory,
     category,
     description,
     quantity,
@@ -5526,6 +6814,32 @@ document.getElementById("invoice-form").addEventListener("submit", async (event)
     }
   }
 });
+document.getElementById("petty-cash-source-payment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const saveButton = document.getElementById("save-petty-cash-source-payment");
+  saveButton.disabled = true;
+  try {
+    await recordPettyCashSourcePayment(
+      form.elements.sourceType.value,
+      form.elements.sourceId.value,
+      form.elements.paymentDate.value
+    );
+    renderAll();
+    document.getElementById("petty-cash-source-payment-dialog").close();
+    showToast("Petty cash payment recorded and linked.");
+  } catch (error) {
+    console.error("Could not record a petty cash source payment.", error);
+    if (error.paymentSaved) {
+      document.getElementById("petty-cash-source-payment-dialog").close();
+      showToast(error.message);
+    } else {
+      showToast(error.message || "Could not record the petty cash payment. Check your permissions and database setup.");
+    }
+  } finally {
+    saveButton.disabled = false;
+  }
+});
 document.getElementById("petty-cash-transaction-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -5547,6 +6861,7 @@ document.getElementById("petty-cash-transaction-form").addEventListener("submit"
       paymentMethod: method,
       supplierId: type === "expense" ? form.elements.supplierId.value : "",
       payee: type === "expense" ? form.elements.payee.value : "",
+      mainCategory: type === "expense" ? form.elements.mainCategory.value : "",
       category: type === "expense" ? form.elements.category.value : "",
       description: type === "expense" ? form.elements.description.value : "",
       reference: form.elements.reference.value,
@@ -5574,6 +6889,9 @@ document.getElementById("petty-cash-reconciliation-form").addEventListener("subm
     await savePettyCashReconciliation({
       reconciliationDate: form.elements.reconciliationDate.value,
       countedCash: form.elements.countedAmount.value,
+      denominationCounts: document.getElementById("petty-cash-denomination-fields").hidden
+        ? []
+        : readPettyCashDenominationCounts(),
       notes: form.elements.notes.value
     });
     renderAll();
@@ -5585,25 +6903,65 @@ document.getElementById("petty-cash-reconciliation-form").addEventListener("subm
   }
 });
 pettyCashTransactionRows.addEventListener("click", async (event) => {
+  const undoButton = event.target.closest("button[data-undo-linked-petty-cash-id]");
+  if (undoButton) {
+    const transaction = pettyCashTransactions.find((item) =>
+      item.id === undoButton.dataset.undoLinkedPettyCashId
+    );
+    if (transaction) openUndoLinkedPettyCashPaymentDialog(transaction);
+    return;
+  }
   const editButton = event.target.closest("button[data-edit-petty-cash-id]");
   if (editButton) {
     const transaction = pettyCashTransactions.find((item) => item.id === editButton.dataset.editPettyCashId);
     if (transaction) openPettyCashTransactionDialog(transaction.type, transaction);
     return;
   }
-  const button = event.target.closest("button[data-void-petty-cash-id]");
-  if (!button) return;
-  const transaction = pettyCashTransactions.find((item) => item.id === button.dataset.voidPettyCashId);
-  if (!transaction) return;
-  try {
-    const voided = await voidPettyCashTransaction(transaction);
-    if (!voided) return;
-    renderAll();
-    showToast(pettyCashTransactionTypeLabel(transaction.type) + " voided.");
-  } catch (error) {
-    console.error("Could not void petty cash transaction.", error);
-    showToast(error.message || "Could not void the transaction. Check your account permissions and try again.");
+  const deleteButton = event.target.closest("button[data-delete-petty-cash-id]");
+  if (deleteButton) {
+    const transaction = pettyCashTransactions.find((item) => item.id === deleteButton.dataset.deletePettyCashId);
+    if (!transaction) return;
+    try {
+      const deleted = await deletePettyCashTransaction(transaction);
+      if (!deleted) return;
+      renderAll();
+      showToast("Petty cash transaction deleted.");
+    } catch (error) {
+      console.error("Could not delete petty cash transaction.", error);
+      showToast(error.message || "Could not delete the petty cash transaction.");
+    }
+    return;
   }
+});
+document.getElementById("undo-petty-cash-payment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const undoButton = document.getElementById("confirm-undo-petty-cash-payment");
+  const transaction = pettyCashTransactions.find((item) => item.id === pendingPettyCashPaymentUndoId);
+  if (!transaction) {
+    showToast("The linked payment could not be found. Refresh the ledger and try again.");
+    document.getElementById("undo-petty-cash-payment-dialog").close();
+    return;
+  }
+  undoButton.disabled = true;
+  try {
+    await undoLinkedPettyCashPayment(transaction, form.elements.invoiceStatus.value);
+    renderAll();
+    document.getElementById("undo-petty-cash-payment-dialog").close();
+    showToast("Linked payment voided. You can now correct and record the payment again.");
+  } catch (error) {
+    console.error("Could not undo the linked petty cash payment.", error);
+    if (error.undoSaved) {
+      document.getElementById("undo-petty-cash-payment-dialog").close();
+    }
+    showToast(error.message || "Could not undo the linked payment. Check your account permissions and database setup.");
+  } finally {
+    undoButton.disabled = false;
+  }
+});
+document.getElementById("undo-petty-cash-payment-dialog").addEventListener("close", () => {
+  pendingPettyCashPaymentUndoId = null;
+  document.getElementById("undo-petty-cash-payment-form").reset();
 });
 document.getElementById("contract-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -5671,18 +7029,22 @@ document.getElementById("purchase-order-form").addEventListener("submit", async 
     return;
   }
   const items = Array.from(document.querySelectorAll("#purchase-order-items .po-item-row")).map((row) => ({
+    mainCategory: row.querySelector('[data-item-field="mainCategory"]').value.trim(),
+    category: row.querySelector('[data-item-field="category"]').value.trim(),
     description: row.querySelector('[data-item-field="description"]').value.trim(),
     quantity: Number(row.querySelector('[data-item-field="quantity"]').value),
     unitPrice: Number(row.querySelector('[data-item-field="unitPrice"]').value)
   }));
   if (items.length < 1 || items.length > 100 || items.some((item) =>
-    !item.description || item.description.length > 200
+    !item.mainCategory || item.mainCategory.length > 100
+    || !item.category || item.category.length > 100
+    || !item.description || item.description.length > 200
     || !Number.isFinite(item.quantity) || item.quantity <= 0
     || item.quantity > 99999999999.999
     || !Number.isFinite(item.unitPrice) || item.unitPrice < 0
     || item.unitPrice > 999999999999.99
   )) {
-    showToast("Add between 1 and 100 valid line items with a description, quantity, and unit price.");
+    showToast("Add between 1 and 100 valid line items with a main category, expense line item, description, quantity, and unit price.");
     return;
   }
   const total = purchaseOrderTotal(items);
@@ -5895,6 +7257,7 @@ rows.addEventListener("click", (event) => {
   if (event.target.closest(".row-menu")) showToast("Open Supplier Management to view or edit this supplier.");
 });
 
+initializePettyCashReportRange();
 const cloudConfig = window.VENDORA_CONFIG || window.SOURCEWISE_CONFIG || {};
 if (cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey) {
   startCloudMode(cloudConfig);
